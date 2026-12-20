@@ -23,7 +23,9 @@ export class DesktopCreativeMind {
 
   load() {
     try {
-      const saved=JSON.parse(localStorage.getItem(this.storageKey)||"null");
+      const current=localStorage.getItem(this.storageKey);
+      const legacy=current?null:localStorage.getItem("stickverse.desktop-mind.v4."+this.agent.id);
+      const saved=JSON.parse(current||legacy||"null");
       if(saved&&Array.isArray(saved.memories)) this.memories=saved.memories.slice(-70);
       if(saved&&Number.isFinite(saved.buildsCompleted)) this.buildsCompleted=saved.buildsCompleted;
       if(saved&&Number.isFinite(saved.demolitionsCompleted)) this.demolitionsCompleted=saved.demolitionsCompleted;
@@ -31,6 +33,7 @@ export class DesktopCreativeMind {
       if(saved&&Array.isArray(saved.observedBuilds)) this.observedBuilds=new Set(saved.observedBuilds);
       if(saved&&Array.isArray(saved.inspiration)) this.inspiration=saved.inspiration.slice(-12);
       this.blockExperimentDone=!!saved?.blockExperimentDone;
+      if(legacy&&saved) this.save();
     } catch(error) {
       this.memories=[];
       this.buildsCompleted=0;
