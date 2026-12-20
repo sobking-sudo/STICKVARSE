@@ -444,14 +444,27 @@ export class DesktopCreativeMind {
     if(!brain?.emotions||!brain?.memory||!brain?.learning) return false;
 
     const traits=agent.definition.traits;
-    const candidates=[{
-      type:"create",
-      desktopAction:"build",
-      title:"Design a new desktop creation",
-      reason:"I want to make something original instead of repeating an old design.",
-      baseScore:0.62,
-      targetX:world.width*0.55
-    }];
+    const candidates=[];
+    // Construction is not an idle/default action. Require a concrete idea
+    // learned from another character and enough creative motivation.
+    const hasUsefulInspiration=this.inspiration.some(item=>
+      item&&item.structure&&item.owner!==agent.id
+    );
+    const creativeDrive=(traits.creativity||0)+(traits.inventiveness||0);
+    const ownRecentBuild=(world.buildHistory||[]).slice().reverse().find(item=>item.owner===agent.id);
+    const buildCooldown=ownRecentBuild
+      ? Math.max(0,24-(time-(ownRecentBuild.time||0)))
+      : 0;
+    if(hasUsefulInspiration&&creativeDrive>1.05&&buildCooldown<=0) {
+      candidates.push({
+        type:"create",
+        desktopAction:"build",
+        title:"Develop an idea inspired by a friend's creation",
+        reason:"I studied another design, have a concrete idea to adapt, and waited before starting another project.",
+        baseScore:0.34+Math.min(0.18,(creativeDrive-1.05)*0.25),
+        targetX:world.width*0.55
+      });
+    }
 
     const ownBlocks=world.ownedBlocks(agent.id);
     const canRemodel=this.buildsCompleted>=2&&
@@ -542,18 +555,18 @@ export class DesktopCreativeMind {
       return true;
     }
 
-    this.chooseBuildGoal(agent,state,world,time);
-    return true;
+    if(chosen.desktopAction==="build") {
+      this.chooseBuildGoal(agent,state,world,time);
+      return true;
+    }
+    return false;
   }
 
   chooseNextAction(agent,state,actors,world,time,storyWorld) {
-    if(this.buildsCompleted===0) {
-      this.chooseBuildGoal(agent,state,world,time);
-      return;
-    }
-
     if(this.chooseCognitiveAction(agent,state,actors,world,time,storyWorld)) return;
-    this.chooseBuildGoal(agent,state,world,time);
+    // No meaningful reason to act: pause and observe instead of inventing a task.
+    this.goal={type:"think",elapsed:0,duration:3.5+Math.random()*3.5};
+    this.remember("reflection","I do not have a useful goal yet, so I will observe, compare ideas, and wait for something meaningful.",time);
   }
 
   stepMouseGoal(agent,state,world,dt,storyWorld) {
@@ -684,9 +697,8 @@ export class DesktopCreativeMind {
       return;
     }
 
-    if(agent.id===world.carrierId&&!this.blockExperimentDone&&!this.goal) {
-      this.startBlockExperiment(agent,state,world,storyWorld?.time||0);
-    }
+    // Unlocking Creative Mode must not automatically alter the world.
+    // Block experiments require a deliberate goal, never an automatic trigger.
     if(this.goal?.type==="experiment") {
       this.stepBlockExperiment(agent,state,world,dt,storyWorld);
       return;
@@ -722,6 +734,17 @@ export class DesktopCreativeMind {
     }
     if(this.goal?.type==="visit") {
       this.stepVisitGoal(agent,state,actors,dt,storyWorld);
+      return;
+    }
+    if(this.goal?.type==="think") {
+      this.goal.elapsed+=dt;
+      state.moveDir=0;
+      state.gesture="think";
+      state.label="THINKING · OBSERVING · PLANNING";
+      if(this.goal.elapsed>=this.goal.duration) {
+        this.goal=null;
+        this.thinkTimer=1.8+Math.random()*2.8;
+      }
       return;
     }
     if(this.goal?.type==="showcase") {
