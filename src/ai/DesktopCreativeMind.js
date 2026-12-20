@@ -484,7 +484,7 @@ export class DesktopCreativeMind {
       candidates.push({
         type:"socialize",
         desktopAction:"visit",
-        title:"Study "+activeBuilder.name+"'s work in progress",
+        title:"Study "+(activeBuilder.definition?.name||activeBuilder.name||activeBuilder.id)+"'s work in progress",
         reason:"Watching a friend build may teach me a technique I can adapt in my own design.",
         baseScore:0.48+traits.curiosity*0.12,
         targetId:activeBuilder.id,
@@ -599,7 +599,7 @@ export class DesktopCreativeMind {
         this.goal.interactionRecorded=true;
         agent.brain?.relationships?.interact(friend.id,"friendly",0.045);
         agent.brain?.learning?.reinforce("socialize",0.68);
-        agent.brain?.memory?.remember("relationship","Visited "+friend.name+" to study a desktop creation",storyWorld?.time||0);
+        agent.brain?.memory?.remember("relationship","Visited "+(friend.definition?.name||friend.name||friend.id)+" to study a desktop creation",storyWorld?.time||0);
       }
       state.moveDir=0;
       state.facing=friend.x>=state.x?1:-1;
