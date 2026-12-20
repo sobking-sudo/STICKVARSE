@@ -250,7 +250,9 @@ export class DesktopCreativeMind {
       return;
     }
 
-    if(state.platformId!=="desktop-floor"||!state.grounded) {
+    const onCreativeSurface=state.platformId==="desktop-floor"||
+      String(state.platformId||"").startsWith("desktop-build-");
+    if(!onCreativeSurface||!state.grounded) {
       state.moveDir=0;
       state.gesture=state.grounded?"think":"fall";
       state.label="FINDING BUILDING SPACE";
@@ -356,7 +358,9 @@ export class DesktopCreativeMind {
     }
 
     // After acquiring the icon, characters leave the application and use the whole desktop.
-    if(!state.grounded||state.platformId!=="desktop-floor") {
+    const onCreativeSurface=state.platformId==="desktop-floor"||
+      String(state.platformId||"").startsWith("desktop-build-");
+    if(!state.grounded||!onCreativeSurface) {
       if(state.grounded&&layout.appWindow) {
         const exitX=state.x<layout.appWindow.left+layout.appWindow.width*0.5
           ?layout.appWindow.left-32
