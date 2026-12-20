@@ -460,7 +460,8 @@ export class DesktopCharacters {
     const moving=state.grounded&&speed>16;
     const phase=state.animationTime*(7+speed*0.035);
     const stride=moving?Math.sin(phase)*Math.min(11,4+speed*0.045):0;
-    const idle=Math.sin(state.animationTime*2.1)*1.1;
+    const breath=Math.sin(state.animationTime*2.35)*0.7;
+    const idle=Math.sin(state.animationTime*2.1)*1.1+breath;
     const airborne=!state.grounded;
     const jumping=airborne&&state.vy<-30;
     const falling=airborne&&state.vy>=-30;
@@ -471,6 +472,7 @@ export class DesktopCharacters {
     const crouch=(state.landPulse||0)*3.5+(state.gesture==="guard"?2:0);
     const lookX=state.lookAt?clamp((state.lookAt.x-state.x)/150,-1,1)*2.7:0;
     const headY=-51+idle+crouch*0.3;
+    const headTilt=state.gesture==="think"?-0.11:state.gesture==="surprised"?0.09:state.gesture==="inspect"?-0.06:Math.sin(state.animationTime*1.25)*0.018;
 
     ctx.save();
     ctx.translate(state.x,state.y);
@@ -497,8 +499,25 @@ export class DesktopCharacters {
     const hip={x:-lean*10,y:-22+crouch};
 
     ctx.beginPath();
-    ctx.arc(lookX,headY,king?8.2:7.3,0,Math.PI*2);
+    ctx.save();
+    ctx.translate(lookX,headY);
+    ctx.rotate(headTilt);
+    ctx.beginPath();
+    ctx.arc(0,0,king?8.2:7.3,0,Math.PI*2);
     ctx.stroke();
+    const blinkPhase=(state.animationTime+(agent.id.length*0.37))%4.6;
+    const blinking=blinkPhase<0.13;
+    const eyeY=-0.5;
+    ctx.shadowBlur=0;
+    ctx.fillStyle=color;
+    if(blinking){
+      ctx.lineWidth=1.35;
+      ctx.beginPath();ctx.moveTo(-3.7,eyeY);ctx.lineTo(-1.5,eyeY);ctx.moveTo(1.5,eyeY);ctx.lineTo(3.7,eyeY);ctx.stroke();
+    }else{
+      const gaze=state.lookAt?clamp((state.lookAt.x-state.x)/260,-0.8,0.8):0;
+      ctx.beginPath();ctx.arc(-2.6+gaze,eyeY,0.75,0,Math.PI*2);ctx.arc(2.6+gaze,eyeY,0.75,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
     this.drawSegment(ctx,{x:lookX*0.35,y:neck.y},chest,lineWidth*0.92);
     this.drawSegment(ctx,chest,hip,lineWidth*1.04);
 
@@ -536,9 +555,13 @@ export class DesktopCharacters {
     } else if(state.gesture==="wave") {
       leftElbow={x:-12,y:-29};leftHand={x:-19,y:-17};
       rightElbow={x:12,y:-52};rightHand={x:17,y:-66+Math.sin(state.animationTime*13)*3};
+    } else if(state.gesture==="think") {
+      leftElbow={x:-13,y:-29};leftHand={x:-18,y:-17};
+      rightElbow={x:13,y:-50};rightHand={x:19,y:-58+Math.sin(state.animationTime*2.2)*1.2};
     } else if(state.gesture==="inspect") {
+      const inspectPulse=Math.sin(state.animationTime*3.2)*1.5;
       leftElbow={x:-12,y:-29};leftHand={x:-17,y:-24};
-      rightElbow={x:12,y:-48};rightHand={x:19,y:-56};
+      rightElbow={x:12,y:-48};rightHand={x:19+inspectPulse,y:-56};
     } else if(state.gesture==="guard") {
       leftElbow={x:-14,y:-47};leftHand={x:-4,y:-38};
       rightElbow={x:14,y:-47};rightHand={x:5,y:-38};
@@ -585,8 +608,9 @@ export class DesktopCharacters {
     } else {
       leftKnee={x:-5+stride*0.42,y:-11+crouch*0.2};
       rightKnee={x:5-stride*0.42,y:-11+crouch*0.2};
-      leftFoot={x:-7+stride,y:-1};
-      rightFoot={x:7-stride,y:-1};
+      const stepLift=moving?Math.max(0,Math.sin(phase*2))*3.2:0;
+      leftFoot={x:-7+stride,y:-1-stepLift};
+      rightFoot={x:7-stride,y:-1-Math.max(0,-Math.sin(phase*2))*3.2};
     }
 
     this.drawSegment(ctx,leftHip,leftKnee,lineWidth);
