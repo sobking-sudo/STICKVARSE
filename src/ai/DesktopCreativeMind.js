@@ -264,13 +264,15 @@ export class DesktopCreativeMind {
 
   chooseBuildGoal(agent,state,world,time) {
     const blueprint=world.blueprintFor(agent,this.buildsCompleted,this.inspiration);
-    const anchor=world.findAnchor(state.x,blueprint.cells,agent.id);
-    if(anchor===null) {
+    const site=world.findBuildSite(state.x,blueprint.cells,agent.id);
+    if(!site) {
       this.goal={type:"showcase",elapsed:0,duration:1.2};
       this.remember("reflection","I could not find a free place, so I will inspect the desktop and plan a smaller design.",time);
       return;
     }
 
+    const anchor=site.anchor;
+    const baseY=site.baseY;
     const maxX=anchor+Math.max(...blueprint.cells.map(cell=>cell.x));
     const leftX=world.gridCenterX(anchor)-world.tile*0.5-22;
     const rightX=world.gridCenterX(maxX)+world.tile*0.5+22;
@@ -285,12 +287,13 @@ export class DesktopCreativeMind {
       standX=rightX;
     }
     standX=clamp(standX,25,world.width-25);
-    world.reserveBuild(agent.id,anchor,blueprint.cells);
+    world.reserveBuild(agent.id,anchor,blueprint.cells,baseY);
     this.goal={
       type:"build",
       name:blueprint.name,
       cells:blueprint.cells,
       anchor,
+      baseY,
       index:0,
       standX,
       progress:0,
@@ -331,7 +334,7 @@ export class DesktopCreativeMind {
     state.label="CREATING "+goal.name;
     const cell=goal.cells[goal.index];
     const gx=goal.anchor+cell.x;
-    const gy=cell.y;
+    const gy=goal.baseY+cell.y;
     const blockX=world.gridCenterX(gx);
     const blockY=world.gridCenterY(gy);
     state.buildTarget={x:blockX,y:blockY,type:cell.type,progress:goal.progress/0.34};
