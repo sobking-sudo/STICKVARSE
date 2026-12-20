@@ -510,6 +510,7 @@ export class DesktopCharacters {
     const color=agent.definition.color;
     const lineWidth=king?4.8:3.8;
     const gesture=state.gesture||"idle";
+    const emotions=agent.brain?.emotions;
     const anticipation=emotions?.anticipation||0;
     const impact=clamp(state.landPulse||0,0,1);
     const squash=impact*4.8+(jumping?clamp(-state.vy/900,0,0.9)*-2.2:0);
@@ -517,7 +518,6 @@ export class DesktopCharacters {
     const crouch=impact*5.2+(gesture==="guard"?2.4:0)+(gesture==="windup"?2.8:0);
     const lookX=state.lookAt?clamp((state.lookAt.x-state.x)/150,-1,1)*3.4:0;
     const headY=-51+idle+crouch*0.3-squash*0.18;
-    const emotions=agent.brain?.emotions;
     const headTilt=gesture==="think"?-0.13:gesture==="surprised"?0.11:gesture==="inspect"?-0.075:
       emotions?.fear>0.58?0.08:emotions?.joy>0.68?-0.05:emotions?.frustration>0.62?0.06:
       Math.sin(state.animationTime*1.25)*0.022;
@@ -668,6 +668,32 @@ export class DesktopCharacters {
     this.drawSegment(ctx,rightShoulder,rightElbow,lineWidth*0.9);
     this.drawSegment(ctx,rightElbow,rightHand,lineWidth*0.82);
 
+    // Fine hand animation: tiny wrist turns and independently moving fingertips.
+    const fingerT=Math.sin(state.animationTime*8.5)*0.75;
+    ctx.save();
+    ctx.strokeStyle=color;
+    ctx.lineWidth=Math.max(0.8,lineWidth*0.34);
+    ctx.lineCap="round";
+    for(const hand of [leftHand,rightHand]) {
+      ctx.beginPath();
+      ctx.arc(hand.x,hand.y,1.45,0,Math.PI*2);
+      ctx.stroke();
+      for(let finger=0;finger<3;finger++) {
+        const spread=(finger-1)*1.15;
+        ctx.beginPath();
+        ctx.moveTo(hand.x+spread,hand.y+0.4);
+        ctx.lineTo(hand.x+spread+(finger-1)*0.65,hand.y+2.2+fingerT*0.22);
+        ctx.stroke();
+      }
+    }
+    // Small shoulder and elbow pivots make the limbs feel articulated.
+    for(const joint of [leftShoulder,rightShoulder,leftElbow,rightElbow]) {
+      ctx.beginPath();
+      ctx.arc(joint.x,joint.y,0.9,0,Math.PI*2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
     const leftHip={x:hip.x-3,y:-22+crouch};
     const rightHip={x:hip.x+3,y:-22+crouch};
     let leftKnee,rightKnee,leftFoot,rightFoot;
@@ -699,6 +725,20 @@ export class DesktopCharacters {
     this.drawSegment(ctx,leftKnee,leftFoot,lineWidth*0.93);
     this.drawSegment(ctx,rightHip,rightKnee,lineWidth);
     this.drawSegment(ctx,rightKnee,rightFoot,lineWidth*0.93);
+
+    // Subtle ankle/toe accents follow each step and compress on landing.
+    ctx.save();
+    ctx.strokeStyle=color;
+    ctx.lineWidth=Math.max(0.9,lineWidth*0.38);
+    ctx.lineCap="round";
+    const toeFlex=moving?Math.sin(phase+0.55)*1.1:Math.sin(state.animationTime*1.7)*0.35;
+    for(const foot of [leftFoot,rightFoot]) {
+      ctx.beginPath();
+      ctx.moveTo(foot.x-1.3,foot.y);
+      ctx.quadraticCurveTo(foot.x+1.4,foot.y+0.7+toeFlex,foot.x+3.2,foot.y+0.1);
+      ctx.stroke();
+    }
+    ctx.restore();
 
     ctx.shadowBlur=0;
     ctx.restore();
