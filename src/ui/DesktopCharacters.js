@@ -15,7 +15,7 @@ export class DesktopCharacters {
       width:"100%",
       height:"100%",
       pointerEvents:"none",
-      zIndex:"28"
+      zIndex:"31"
     });
     root.appendChild(this.canvas);
     this.ctx=this.canvas.getContext("2d");
@@ -29,11 +29,24 @@ export class DesktopCharacters {
     this.height=1;
     this.dpr=1;
     this.layout=null;
+    this.blockTypes=["grass","wood","planks","stone","brick","leaves","glass","gold"];
+    this.selectedBlockType="grass";
+    this.pointer={
+      x:0,y:0,visible:false,down:false,button:0,pressed:false,released:false,
+      clickSerial:0,actionSerial:0,action:"",actionX:0,actionY:0,
+      lastX:0,lastY:0,lastAt:0,speed:0,clickPulse:0,grabbedId:null,
+      grabOffsetX:0,grabOffsetY:0,velocityX:0,velocityY:0
+    };
+    this.lastStoryWorld=null;
 
     this.observer=new ResizeObserver(()=>this.resize());
     this.observer.observe(root);
     this.resize();
+    root.addEventListener("pointermove",event=>this.handlePointerMove(event));
     root.addEventListener("pointerdown",event=>this.handlePointer(event));
+    root.addEventListener("pointerup",event=>this.handlePointerUp(event));
+    root.addEventListener("pointerleave",()=>{if(!this.pointer.grabbedId)this.pointer.visible=false;});
+    root.addEventListener("contextmenu",event=>event.preventDefault());
   }
 
   resize() {
@@ -175,6 +188,9 @@ export class DesktopCharacters {
     this.clock+=dt;
     this.layout=this.collectLayout();
     this.buildWorld.configure(this.width,this.height,this.layout.floorY);
+    this.buildWorld.mouse=this.pointer;
+    this.lastStoryWorld=storyWorld;
+    this.pointer.clickPulse=Math.max(0,this.pointer.clickPulse-dt*2.4);
 
     for(const agent of agents) {
       if(!agent.desktopMind) new DesktopCreativeMind(agent);
@@ -224,23 +240,187 @@ export class DesktopCharacters {
         state.gesture=Math.abs(state.vx)>18?"walk":"idle";
       }
     }
+
+    this.pointer.pressed=false;
+    this.pointer.released=false;
   }
 
-  handlePointer(event) {
-    if(event.target?.closest?.("button,input,textarea,select,.window-titlebar,.window-controls")) return;
+  pointerPosition(event) {
     const rect=this.root.getBoundingClientRect();
-    const x=event.clientX-rect.left;
-    const y=event.clientY-rect.top;
-    for(const state of this.states.values()) {
-      if(Math.abs(state.x-x)<19&&Math.abs((state.y-28)-y)<36) {
-        state.vy=-390;
+    return {x:event.clientX-rect.left,y:event.clientY-rect.top};
+  }
+
+  updatePointer(event) {
+    const point=this.pointerPosition(event);
+    const pointer=this.pointer;
+    const at=Number.isFinite(event.timeStamp)?event.timeStamp:0;
+    const elapsed=pointer.lastAt?Math.max(0.001,(at-pointer.lastAt)/1000):1/60;
+    pointer.velocityX=(point.x-pointer.lastX)/elapsed;
+    pointer.velocityY=(point.y-pointer.lastY)/elapsed;
+    pointer.speed=Math.hypot(pointer.velocityX,pointer.velocityY);
+    pointer.lastX=point.x;
+    pointer.lastY=point.y;
+    pointer.lastAt=at;
+    pointer.x=point.x;
+    pointer.y=point.y;
+    pointer.visible=true;
+
+    if(pointer.grabbedId) {
+      const state=this.states.get(pointer.grabbedId);
+      if(state) {
+        state.x=clamp(point.x+pointer.grabOffsetX,9,this.width-9);
+        state.y=clamp(point.y+pointer.grabOffsetY,90,this.layout?.floorY||this.height-46);
+        state.vx=clamp(pointer.velocityX,-540,540);
+        state.vy=clamp(pointer.velocityY,-420,420);
         state.grounded=false;
         state.platformId=null;
         state.gesture="surprised";
-        state.gestureTime=0.55;
+        state.label="THE MOUSE IS MOVING ME!";
+      }
+    }
+    return point;
+  }
+
+  blockPaletteLayout() {
+    const width=346;
+    return {
+      x:Math.max(10,this.width-width-12),
+      y:10,
+      width,
+      height:78,
+      slotSize:36,
+      gap:5
+    };
+  }
+
+  paletteHit(x,y) {
+    const rect=this.blockPaletteLayout();
+    if(!this.buildWorld.creativeUnlocked||y<rect.y+34||y>rect.y+74||x<rect.x+8) return -1;
+    const step=rect.slotSize+rect.gap;
+    const index=Math.floor((x-rect.x-8)/step);
+    return index>=0&&index<this.blockTypes.length&&
+      x<=rect.x+8+index*step+rect.slotSize?index:-1;
+  }
+
+  setMouseAction(action,x,y) {
+    this.pointer.action=action;
+    this.pointer.actionSerial++;
+    this.pointer.actionX=x;
+    this.pointer.actionY=y;
+    this.pointer.clickPulse=1;
+  }
+
+  handlePointerMove(event) {
+    this.updatePointer(event);
+  }
+
+  handlePointer(event) {
+    const point=this.updatePointer(event);
+    const pointer=this.pointer;
+    pointer.down=true;
+    pointer.pressed=true;
+    pointer.button=event.button;
+    pointer.clickSerial++;
+    pointer.clickPulse=1;
+
+    const artifact=event.target?.closest?.("#minecraftArtifact");
+    if(artifact) {
+      if(this.buildWorld.activateCreative("second-coming",this.clock)) {
+        const state=this.states.get("second-coming");
+        const agent=this.lastStoryWorld?.agents?.find(item=>item.id==="second-coming");
+        if(state) {
+          state.carryingCube=true;
+          state.hasCreativePower=true;
+          state.gesture="lift";
+          state.gestureTime=1;
+          state.label="CREATIVE MODE!";
+        }
+        if(agent?.desktopMind) {
+          agent.desktopMind.remember("discovery","The mouse picked up the Minecraft icon and showed me Creative Mode.",this.clock);
+          agent.desktopMind.goal={type:"pickup",elapsed:0,duration:0.8};
+        }
+        this.lastStoryWorld?.emit("creative","The mouse picked up Minecraft. Creative Mode is unlocked!","second-coming");
+      }
+      this.setMouseAction("picked up Minecraft",point.x,point.y);
+      return;
+    }
+
+    const paletteIndex=this.paletteHit(point.x,point.y);
+    if(paletteIndex>=0) {
+      this.selectedBlockType=this.blockTypes[paletteIndex];
+      this.setMouseAction("selected "+this.selectedBlockType,point.x,point.y);
+      return;
+    }
+
+    if(event.target?.closest?.("button,input,textarea,select,.window-titlebar,.window-controls,.start-menu,.taskbar")) return;
+
+    for(const state of this.states.values()) {
+      if(Math.abs(state.x-point.x)<19&&point.y>state.y-62&&point.y<state.y+5) {
+        pointer.grabbedId=state.id;
+        pointer.grabOffsetX=state.x-point.x;
+        pointer.grabOffsetY=state.y-point.y;
+        state.draggedByMouse=true;
+        state.vx=0;state.vy=0;
+        state.grounded=false;state.platformId=null;
+        state.gesture="surprised";
+        state.label="THE MOUSE PICKED ME UP!";
+        this.setMouseAction("picked up "+state.name,point.x,point.y);
+        try { this.root.setPointerCapture(event.pointerId); } catch(error) {}
+        return;
+      }
+    }
+
+    if(this.buildWorld.creativeUnlocked) {
+      const block=this.buildWorld.blockAtScreen(point.x,point.y);
+      if(event.button===0&&block) {
+        const removed=this.buildWorld.remove(block.x,block.y);
+        if(removed) {
+          this.buildWorld.recordBreak("mouse",removed,"mouse click",this.clock);
+          this.setMouseAction("broke a "+removed.type+" block",point.x,point.y);
+          this.lastStoryWorld?.emit("mouse","The mouse broke a "+removed.type+" block.","mouse");
+        }
+        return;
+      }
+      if(event.button===2||event.shiftKey) {
+        if(this.buildWorld.placeAtScreen(point.x,point.y,this.selectedBlockType,"mouse")) {
+          this.setMouseAction("placed a "+this.selectedBlockType+" block",point.x,point.y);
+          this.lastStoryWorld?.emit("mouse","The mouse placed a "+this.selectedBlockType+" block.","mouse");
+        }
+        return;
+      }
+    }
+
+    for(const state of this.states.values()) {
+      if(Math.abs(state.x-point.x)<26&&Math.abs((state.y-28)-point.y)<42) {
+        state.vy=-260;
+        state.grounded=false;
+        state.platformId=null;
+        state.gesture="surprised";
+        state.gestureTime=0.4;
         state.label="HEY!";
         return;
       }
+    }
+  }
+
+  handlePointerUp(event) {
+    const point=this.updatePointer(event);
+    const pointer=this.pointer;
+    pointer.down=false;
+    pointer.released=true;
+    if(pointer.grabbedId) {
+      const state=this.states.get(pointer.grabbedId);
+      if(state) {
+        state.draggedByMouse=false;
+        state.grounded=false;
+        state.platformId=null;
+        state.vx=clamp(pointer.velocityX*0.48,-360,360);
+        state.vy=clamp(pointer.velocityY*0.3,-260,260);
+        state.gesture="fall";
+        state.label="DROPPED BY THE MOUSE";
+        this.setMouseAction("dropped "+state.name,point.x,point.y);
+      }
+      pointer.grabbedId=null;
     }
   }
 
