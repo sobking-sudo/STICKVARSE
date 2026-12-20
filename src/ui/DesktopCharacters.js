@@ -139,7 +139,7 @@ export class DesktopCharacters {
     const choices = agents.filter(agent => !agent.desktopRoaming);
     if (!choices.length) return;
 
-    const agent = choices[this.spawnIndex % choices.length];
+    const agent = choices[0];
     const stage = this.layout.stage;
     const side = this.spawnIndex % 2 === 0 ? -1 : 1;
     const x = side < 0 ? stage.left + 18 : stage.right - 18;
@@ -194,6 +194,8 @@ export class DesktopCharacters {
     const type = goal ? goal.type : "explore";
     state.goalType = type;
     state.planTimer = 2.4 + Math.random() * 2.8;
+    state.gesture = "idle";
+    state.gestureTime = 0;
     const platform = this.currentPlatform(state);
     const left = platform ? platform.left + 22 : 20;
     const right = platform ? platform.right - 22 : this.width - 20;
