@@ -45,8 +45,8 @@ export class Brain {
       const style = goal.type === "challenge" ? "challenge" : "friendly";
       this.relationships.interact(result.targetAgent.id, style, goal.type === "challenge" ? 0.06 : 0.1);
       result.targetAgent.brain.relationships.interact(this.agent.id, style, 0.055);
-      this.memory.remember("relationship", "Spent time with " + result.targetAgent.definition.name, world.time);
-      result.targetAgent.brain.memory.remember("relationship", "Spent time with " + this.agent.definition.name, world.time);
+      this.memory.remember("relationship", "Spent time with " + result.targetAgent.definition.name + " [" + result.targetAgent.id + "]", world.time);
+      result.targetAgent.brain.memory.remember("relationship", "Spent time with " + this.agent.definition.name + " [" + this.agent.id + "]", world.time);
     }
 
     if (goal.type === "create" && result.success) {
