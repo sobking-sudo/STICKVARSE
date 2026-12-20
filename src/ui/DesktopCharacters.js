@@ -34,7 +34,7 @@ export class DesktopCharacters {
     this.pointer={
       x:0,y:0,visible:false,down:false,button:0,pressed:false,released:false,
       clickSerial:0,actionSerial:0,action:"",actionX:0,actionY:0,
-      lastX:0,lastY:0,lastAt:0,speed:0,clickPulse:0,grabbedId:null,
+      lastX:0,lastY:0,lastAt:0,speed:0,idleTime:999,clickPulse:0,grabbedId:null,
       grabOffsetX:0,grabOffsetY:0,velocityX:0,velocityY:0
     };
     this.lastStoryWorld=null;
@@ -191,6 +191,8 @@ export class DesktopCharacters {
     this.buildWorld.mouse=this.pointer;
     this.lastStoryWorld=storyWorld;
     this.pointer.clickPulse=Math.max(0,this.pointer.clickPulse-dt*2.4);
+    this.pointer.idleTime+=dt;
+    this.pointer.speed*=Math.exp(-5*dt);
 
     for(const agent of agents) {
       if(!agent.desktopMind) new DesktopCreativeMind(agent);
@@ -264,6 +266,7 @@ export class DesktopCharacters {
     pointer.x=point.x;
     pointer.y=point.y;
     pointer.visible=true;
+    pointer.idleTime=0;
 
     if(pointer.grabbedId) {
       const state=this.states.get(pointer.grabbedId);
@@ -307,6 +310,7 @@ export class DesktopCharacters {
     this.pointer.actionSerial++;
     this.pointer.actionX=x;
     this.pointer.actionY=y;
+    this.pointer.idleTime=0;
     this.pointer.clickPulse=1;
   }
 
