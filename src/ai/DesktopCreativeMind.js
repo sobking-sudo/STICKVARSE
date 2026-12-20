@@ -128,6 +128,7 @@ export class DesktopCreativeMind {
 
     const range=distance({x:state.x,y:state.y-28},{x:mouse.x,y:mouse.y});
     if(range<125&&!state.draggedByMouse&&this.mouseCooldown<=0&&
+      (mouse.down||(mouse.idleTime??999)<1.8)&&
       !["build","demolish","experiment","pickup"].includes(this.goal?.type)) {
       const traits=agent.definition.traits;
       if(mouse.down) {
@@ -436,7 +437,7 @@ export class DesktopCreativeMind {
 
     const mouse=world.mouse;
     const traits=agent.definition.traits;
-    if(mouse?.visible&&this.mouseCooldown<=0&&traits.curiosity>0.55&&Math.random()<0.52) {
+    if(mouse?.visible&&(mouse.down||(mouse.idleTime??999)<1.8)&&this.mouseCooldown<=0&&traits.curiosity>0.55&&Math.random()<0.52) {
       this.goal={type:"mouse",elapsed:0,duration:1.1+Math.random()*0.9};
       this.remember("curiosity","I want to see what the mouse is doing and maybe interact with it.",time);
       return;
