@@ -3,7 +3,7 @@ const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 export class DesktopCreativeMind {
   constructor(agent) {
     this.agent=agent;
-    this.storageKey="stickverse.desktop-mind.v3."+agent.id;
+    this.storageKey="stickverse.desktop-mind.v4."+agent.id;
     this.memories=[];
     this.buildsCompleted=0;
     this.observedBuilds=new Set();
