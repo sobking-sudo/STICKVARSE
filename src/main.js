@@ -104,10 +104,10 @@ function renderMind() {
       ).join("")
     : '<div class="empty-state">The desktop mind is observing the Windows environment.</div>';
 
-  const creativePanel = '<div class="voxel-mind-panel">' +
+  const creativePanel = '<div class="desktop-mind-panel">' +
     '<div class="section-label">DESKTOP CREATIVE MIND · ' +
     (desktopMind ? desktopMind.goal.toUpperCase() : "INITIALIZING") + '</div>' +
-    '<div class="voxel-inventory-line">' +
+    '<div class="desktop-creative-line">' +
     (desktopMind?.creativeMode ? "CREATIVE MODE · UNLIMITED DESKTOP BLOCKS" : "LOOKING FOR THE MINECRAFT ICON") +
     (desktopMind ? " · BUILDS COMPLETED: " + desktopMind.buildsCompleted : "") +
     '</div><div class="memory-list">' + desktopMemories + '</div></div>';
