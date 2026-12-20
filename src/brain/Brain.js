@@ -20,7 +20,7 @@ export class Brain {
     this.lastIntent = { mode: "think", targetX: agent.x, text: "I am observing the world." };
     this.userCommand = null;
     this.lastObservation = null;
-    this.decisionAlternatives = [];
+    this.decisionAlternatives = [];\n    this.replanCooldown = 0;
   }
 
   issueUserCommand(x, worldTime) {
@@ -29,7 +29,7 @@ export class Brain {
     this.agent.world?.emit("instruction", this.agent.definition.name + " received a temporary movement instruction.");
   }
 
-  finishGoal(world, result) {
+  cancelGoal(world, reason = "I changed my plan after noticing something new.") {\n    if (this.activeGoal) this.memory.remember("reflection", reason, world.time);\n    this.activeGoal = null;\n    this.replanCooldown = 0;\n  }\n\n  finishGoal(world, result) {
     const goal = this.activeGoal;
     if (!goal) return;
 
@@ -72,7 +72,7 @@ export class Brain {
       this.memory.markLandmarkSeen(landmark, world.time);
     }
 
-    this.emotions.update(agent, observation, dt);
+    this.emotions.update(agent, observation, dt);\n    this.replanCooldown = Math.max(0, this.replanCooldown - dt);
 
     if (this.userCommand && world.time < this.userCommand.expires) {
       if (Math.abs(agent.x - this.userCommand.x) > 35) {
@@ -101,7 +101,7 @@ export class Brain {
     this.decisionAlternatives = this.goals.lastDecision?.alternatives || [];
     this.memory.remember(
       "goal",
-      "Chose " + this.activeGoal.title + " because it " +
+      "Chose " + this.activeGoal.type + " — " + this.activeGoal.title + " because it "
         (this.activeGoal.decision?.explanation || this.activeGoal.reason),
       world.time
     );
