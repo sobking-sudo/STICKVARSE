@@ -53,17 +53,21 @@ export class DesktopBuildWorld {
 
   load() {
     try {
-      const saved=JSON.parse(localStorage.getItem(this.storageKey)||"null");
-      if (!saved || saved.version!==5) return;
-      if (Array.isArray(saved.blocks)) this.blocks=new Map(saved.blocks);
-      if (Array.isArray(saved.buildHistory)) this.buildHistory=saved.buildHistory.slice(-30);
-      if (Array.isArray(saved.actionHistory)) this.actionHistory=saved.actionHistory.slice(-80);
+      const current=localStorage.getItem(this.storageKey);
+      const legacy=current?null:localStorage.getItem("stickverse.desktop-builds.v4");
+      const saved=JSON.parse(current||legacy||"null");
+      if(!saved||(saved.version!==5&&saved.version!==4)) return;
+      if(Array.isArray(saved.blocks)) this.blocks=new Map(saved.blocks);
+      if(Array.isArray(saved.buildHistory)) this.buildHistory=saved.buildHistory.slice(-30);
+      if(Array.isArray(saved.actionHistory)) this.actionHistory=saved.actionHistory.slice(-80);
       this.creativeUnlocked=!!saved.creativeUnlocked;
       this.carrierId=saved.carrierId||null;
       this.revision=this.blocks.size;
+      if(saved.version===4) this.save();
     } catch(error) {
       this.blocks=new Map();
       this.buildHistory=[];
+      this.actionHistory=[];
       this.creativeUnlocked=false;
       this.carrierId=null;
     }
