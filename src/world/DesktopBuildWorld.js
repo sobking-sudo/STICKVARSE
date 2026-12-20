@@ -39,24 +39,27 @@ export class DesktopBuildWorld {
     this.floorY=1;
     this.columns=1;
     this.blocks=new Map();
+    this.buildHistory=[];
     this.revision=0;
     this.creativeUnlocked=false;
     this.carrierId=null;
     this.unlockedAt=0;
-    this.storageKey="stickverse.desktop-builds.v2";
+    this.storageKey="stickverse.desktop-builds.v3";
     this.load();
   }
 
   load() {
     try {
       const saved=JSON.parse(localStorage.getItem(this.storageKey)||"null");
-      if (!saved || saved.version!==2) return;
+      if (!saved || saved.version!==3) return;
       if (Array.isArray(saved.blocks)) this.blocks=new Map(saved.blocks);
+      if (Array.isArray(saved.buildHistory)) this.buildHistory=saved.buildHistory.slice(-30);
       this.creativeUnlocked=!!saved.creativeUnlocked;
       this.carrierId=saved.carrierId||null;
       this.revision=this.blocks.size;
     } catch(error) {
       this.blocks=new Map();
+      this.buildHistory=[];
       this.creativeUnlocked=false;
       this.carrierId=null;
     }
@@ -65,8 +68,9 @@ export class DesktopBuildWorld {
   save() {
     try {
       localStorage.setItem(this.storageKey,JSON.stringify({
-        version:2,
+        version:3,
         blocks:Array.from(this.blocks.entries()),
+        buildHistory:this.buildHistory.slice(-30),
         creativeUnlocked:this.creativeUnlocked,
         carrierId:this.carrierId
       }));
@@ -84,7 +88,7 @@ export class DesktopBuildWorld {
 
   getMinecraftIconBounds() {
     const icon=document.querySelector("#minecraftArtifact");
-    if(!icon) return null;
+    if(!icon || this.creativeUnlocked) return null;
     const rootRect=this.root.getBoundingClientRect();
     const rect=icon.getBoundingClientRect();
     return {
@@ -108,16 +112,85 @@ export class DesktopBuildWorld {
     return true;
   }
 
+
+  recordBuild(owner,structure,time=0) {
+    const entry={owner,structure,time:Number(time.toFixed(1)),id:owner+"-"+this.buildHistory.length+"-"+Math.round(time*10)};
+    this.buildHistory.push(entry);
+    this.buildHistory=this.buildHistory.slice(-30);
+    this.save();
+    return entry;
+  }
+
   gridCenterX(x) { return 12 + (x+0.5)*this.tile; }
   gridCenterY(y) { return this.floorY - (y+0.5)*this.tile; }
   screenToGridX(x) { return Math.floor((x-12)/this.tile); }
   hasBlock(x,y) { return this.blocks.has(keyOf(x,y)); }
   getBlock(x,y) { return this.blocks.get(keyOf(x,y))||null; }
 
-  blueprintFor(agent) {
+  blueprintFor(agent,variation=0) {
     const id=agent.id;
     const cells=[];
     const put=(x,y,type)=>cells.push({x,y,type});
+
+    if(variation>0) {
+      if(id==="second-coming") {
+        for(let x=0;x<9;x++) put(x,0,"planks");
+        for(const x of [0,1,7,8]) { put(x,1,"wood"); put(x,2,"wood"); }
+        for(let x=2;x<7;x++) put(x,1,"glass");
+        for(let x=1;x<8;x++) put(x,3,"planks");
+        put(4,4,"gold");
+        return {name:"SKY BRIDGE",cells};
+      }
+      if(id==="blue") {
+        for(let y=0;y<4;y++) put(3,y,"wood");
+        for(let x=0;x<7;x++) put(x,4,"leaves");
+        for(let x=1;x<6;x++) put(x,5,"leaves");
+        put(2,3,"planks"); put(4,3,"planks");
+        return {name:"TALL TREE",cells};
+      }
+      if(id==="green") {
+        for(let x=0;x<7;x++) put(x,0,"planks");
+        for(let y=1;y<5;y++) { put(0,y,"wood"); put(6,y,"wood"); }
+        put(1,4,"glass"); put(5,4,"glass");
+        put(3,1,"gold"); put(3,2,"diamond"); put(3,3,"gold");
+        return {name:"LIGHTHOUSE",cells};
+      }
+      if(id==="yellow") {
+        const colors=["red","yellow","green","blue","purple"];
+        for(let x=0;x<5;x++) for(let y=0;y<3+(x%2);y++) put(x,y,colors[x]);
+        for(let x=0;x<5;x++) put(x,4,"white");
+        return {name:"COLOUR TOWER",cells};
+      }
+      if(id==="red") {
+        for(let x=0;x<8;x++) put(x,0,x%2?"red":"brick");
+        for(let x=0;x<8;x+=2) { put(x,1,"brick"); put(x,2,"red"); }
+        put(3,1,"gold"); put(4,1,"gold");
+        return {name:"RED ARCH",cells};
+      }
+      if(id==="purple") {
+        for(let x=0;x<6;x++) put(x,0,"purple");
+        for(let y=1;y<6;y++) put(5,y,y%2?"diamond":"purple");
+        for(let x=1;x<5;x++) put(x,5,x%2?"purple":"gold");
+        return {name:"CRYSTAL PATH",cells};
+      }
+      if(id==="king-orange") {
+        for(let x=0;x<8;x++) { put(x,0,"obsidian"); if(x===0||x===7) for(let y=1;y<5;y++) put(x,y,"gold"); }
+        for(let x=1;x<7;x++) put(x,4,"diamond");
+        return {name:"ROYAL GATE",cells};
+      }
+    }
+    if(id==="second-coming") {
+      for(let x=0;x<7;x++) {
+        put(x,0,"planks");
+        if(x===0||x===6) { put(x,1,"wood"); put(x,2,"wood"); put(x,3,"wood"); }
+      }
+      put(1,1,"glass"); put(5,1,"glass");
+      put(2,1,"wood"); put(3,1,"wood"); put(4,1,"wood");
+      for(let x=0;x<7;x++) put(x,4,"planks");
+      for(const [x,y] of [[0,5],[1,6],[2,7],[3,7],[4,7],[5,6],[6,5]]) put(x,y,"planks");
+      put(5,7,"brick"); put(5,8,"brick");
+      return {name:"FIRST HOUSE",cells};
+    }
 
     if(id==="blue") {
       // Blue makes a treehouse: trunk, canopy, broad walkways.
