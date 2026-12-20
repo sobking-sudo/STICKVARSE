@@ -307,7 +307,7 @@ export class DesktopCharacters {
   }
 
   blockPaletteLayout() {
-    const width=346;
+    const width=426;
     return {x:Math.max(10,this.width-width-12),y:10,width,height:112,slotSize:36,gap:5};
   }
 
@@ -324,9 +324,10 @@ export class DesktopCharacters {
     const rect=this.blockPaletteLayout();
     if(!this.buildWorld.creativeUnlocked||y<rect.y+33||y>rect.y+61) return null;
     const buttons=[
-      {mode:"select",left:rect.x+8,width:104},
-      {mode:"break",left:rect.x+118,width:104},
-      {mode:"place",left:rect.x+228,width:104}
+      {mode:"select",left:rect.x+8,width:88},
+      {mode:"break",left:rect.x+102,width:88},
+      {mode:"place",left:rect.x+196,width:88},
+      {mode:"clear",left:rect.x+290,width:126}
     ];
     return buttons.find(button=>x>=button.left&&x<=button.left+button.width)?.mode||null;
   }
@@ -376,6 +377,23 @@ export class DesktopCharacters {
     }
 
     const selectedTool=this.toolHit(point.x,point.y);
+    if(selectedTool==="clear") {
+      const count=this.buildWorld.blocks.size;
+      if(count&&window.confirm("Clear all "+count+" blocks from the desktop?")) {
+        const removed=this.buildWorld.clearAll();
+        this.lastStoryWorld?.emit("mouse","The human cleared all "+removed+" desktop blocks.","mouse");
+        for(const state of this.states.values()) {
+          state.buildTarget=null;
+          state.breakTarget=null;
+          if(state.gesture==="build"||state.gesture==="break") {
+            state.gesture="idle";
+            state.gestureTime=0;
+          }
+        }
+        this.setMouseAction("cleared "+removed+" blocks",point.x,point.y);
+      }
+      return;
+    }
     if(selectedTool) {
       this.mouseTool=selectedTool;
       this.setMouseAction("selected "+selectedTool+" tool",point.x,point.y);
@@ -777,7 +795,7 @@ export class DesktopCharacters {
   drawCreativeHud(ctx) {
     const active=this.buildWorld.creativeUnlocked;
     const rect=this.blockPaletteLayout();
-    const modes=[{id:"select",label:"SELECT"},{id:"break",label:"BREAK"},{id:"place",label:"PLACE"}];
+    const modes=[{id:"select",label:"SELECT"},{id:"break",label:"BREAK"},{id:"place",label:"PLACE"},{id:"clear",label:"CLEAR ALL"}];
 
     ctx.save();
     ctx.fillStyle="rgba(7,14,25,0.93)";
@@ -794,20 +812,21 @@ export class DesktopCharacters {
     ctx.fillText(active?"CREATIVE MODE · 2D BLOCKS":"MINECRAFT ICON · PICK IT UP",rect.x+9,rect.y+12);
     ctx.font="7px Segoe UI,Arial";
     ctx.fillStyle="#aebbd0";
-    ctx.fillText(active?"SELECT: MOVE PEOPLE   BREAK/PLACE: CLICK TO USE":"SECOND COMING IS LOOKING FOR IT",rect.x+9,rect.y+25);
+    ctx.fillText(active?"SELECT: MOVE PEOPLE · BREAK/PLACE: CLICK · CLEAR ALL: CONFIRM":"SECOND COMING IS LOOKING FOR IT",rect.x+9,rect.y+25);
 
     modes.forEach((mode,index)=>{
-      const x=rect.x+8+index*110;
+      const x=rect.x+8+[0,94,188,282][index];
       const y=rect.y+33;
       const selected=active&&this.mouseTool===mode.id;
       ctx.fillStyle=selected?"rgba(148,238,164,0.26)":"rgba(255,255,255,0.065)";
-      ctx.fillRect(x,y,104,28);
-      ctx.strokeStyle=selected?"#a5f0b0":"rgba(220,235,255,0.22)";
-      ctx.strokeRect(x+0.5,y+0.5,103,27);
+      const buttonWidth=index===3?126:88;
+      ctx.fillRect(x,y,buttonWidth,28);
+      ctx.strokeStyle=selected?"#a5f0b0":(index===3?"rgba(255,150,150,0.42)":"rgba(220,235,255,0.22)");
+      ctx.strokeRect(x+0.5,y+0.5,buttonWidth-1,27);
       ctx.textAlign="center";
       ctx.font="bold 8px Segoe UI,Arial";
-      ctx.fillStyle=selected?"#caffd0":"#dce8f8";
-      ctx.fillText(mode.label,x+52,y+17);
+      ctx.fillStyle=selected?"#caffd0":(index===3?"#ffb4b4":"#dce8f8");
+      ctx.fillText(mode.label,x+buttonWidth/2,y+17);
     });
 
     this.blockTypes.forEach((type,index)=>{
