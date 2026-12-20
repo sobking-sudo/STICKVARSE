@@ -446,6 +446,7 @@ export class DesktopCharacters {
     const lineWidth=king?4.8:3.8;
     const lean=clamp(state.vx/520,-0.22,0.22);
     const crouch=(state.landPulse||0)*3.5+(state.gesture==="guard"?2:0);
+    const lookX=state.lookAt?clamp((state.lookAt.x-state.x)/150,-1,1)*2.7:0;
     const headY=-51+idle+crouch*0.3;
 
     ctx.save();
@@ -473,9 +474,9 @@ export class DesktopCharacters {
     const hip={x:-lean*10,y:-22+crouch};
 
     ctx.beginPath();
-    ctx.arc(0,headY,king?8.2:7.3,0,Math.PI*2);
+    ctx.arc(lookX,headY,king?8.2:7.3,0,Math.PI*2);
     ctx.stroke();
-    this.drawSegment(ctx,neck,chest,lineWidth*0.92);
+    this.drawSegment(ctx,{x:lookX*0.35,y:neck.y},chest,lineWidth*0.92);
     this.drawSegment(ctx,chest,hip,lineWidth*1.04);
 
     if(king) {
@@ -503,6 +504,12 @@ export class DesktopCharacters {
       const punch=Math.sin(state.animationTime*19)*4;
       leftElbow={x:-12,y:-33};leftHand={x:-17,y:-18};
       rightElbow={x:17,y:-42};rightHand={x:30+punch,y:-43-punch*0.25};
+    } else if(state.gesture==="mouse") {
+      leftElbow={x:-12,y:-29};leftHand={x:-18,y:-17};
+      rightElbow={x:15,y:-52};rightHand={x:25+Math.sin(state.animationTime*5)*2,y:-66};
+    } else if(state.gesture==="surprised") {
+      leftElbow={x:-15,y:-52};leftHand={x:-21,y:-66};
+      rightElbow={x:15,y:-52};rightHand={x:21,y:-66};
     } else if(state.gesture==="wave") {
       leftElbow={x:-12,y:-29};leftHand={x:-19,y:-17};
       rightElbow={x:12,y:-52};rightHand={x:17,y:-66+Math.sin(state.animationTime*13)*3};
@@ -596,6 +603,21 @@ export class DesktopCharacters {
       ctx.restore();
     }
 
+    if(state.breakBurst) {
+      const burst=state.breakBurst;
+      const amount=burst.time/0.45;
+      const colors={grass:"#8ac45a",wood:"#bd8953",planks:"#e2bc7d",stone:"#aeb7bf",brick:"#e39a87",leaves:"#86c976",glass:"#d8f6ff",gold:"#ffe48c",diamond:"#c5fff6",obsidian:"#696180"};
+      ctx.save();
+      ctx.globalAlpha=amount;
+      ctx.fillStyle=colors[burst.type]||"#e6eef5";
+      for(let i=0;i<6;i++) {
+        const angle=(Math.PI*2*i)/6+state.animationTime*4;
+        const travel=(1-amount)*14;
+        ctx.fillRect(burst.x+Math.cos(angle)*travel-2,burst.y+Math.sin(angle)*travel-2,4,4);
+      }
+      ctx.restore();
+    }
+
     if(state.gesture==="break"&&state.breakTarget) {
       ctx.save();
       ctx.globalAlpha=0.35+state.breakTarget.progress*0.55;
@@ -643,42 +665,90 @@ export class DesktopCharacters {
 
   drawCreativeHud(ctx) {
     const active=this.buildWorld.creativeUnlocked;
-    const x=this.width-292;
-    const y=12;
-    const types=["grass","wood","stone","brick","diamond"];
-    const labels=["GRASS","WOOD","STONE","BRICK","GEM"];
+    const rect=this.blockPaletteLayout();
+    const types=this.blockTypes;
+    const labels=["GRASS","WOOD","PLANK","STONE","BRICK","LEAF","GLASS","GOLD"];
 
     ctx.save();
-    ctx.fillStyle="rgba(7,14,25,0.88)";
-    ctx.strokeStyle=active?"rgba(148,238,164,0.56)":"rgba(205,222,244,0.24)";
+    ctx.fillStyle="rgba(7,14,25,0.91)";
+    ctx.strokeStyle=active?"rgba(148,238,164,0.64)":"rgba(205,222,244,0.24)";
     ctx.lineWidth=1;
     ctx.beginPath();
-    ctx.roundRect(x,y,278,76,9);
+    ctx.roundRect(rect.x,rect.y,rect.width,rect.height,8);
     ctx.fill();
     ctx.stroke();
 
     ctx.textAlign="left";
-    ctx.font="bold 9px Segoe UI,Arial";
+    ctx.font="bold 8px Segoe UI,Arial";
     ctx.fillStyle=active?"#a5f0b0":"#dbe7f6";
-    ctx.fillText(active?"CREATIVE MODE":"MINECRAFT DESKTOP ICON",x+10,y+14);
-    ctx.font="8px Segoe UI,Arial";
-    ctx.fillStyle="#9eafc4";
-    ctx.fillText(active?"UNLIMITED BLOCKS · DESKTOP BUILDING":"PICK UP THE ICON TO UNLOCK",x+10,y+26);
+    ctx.fillText(active?"CREATIVE MODE · 2D BLOCKS":"MINECRAFT ICON · PICK IT UP",rect.x+9,rect.y+12);
+    ctx.font="7px Segoe UI,Arial";
+    ctx.fillStyle="#aebbd0";
+    ctx.fillText(active?"LEFT CLICK: BREAK   RIGHT CLICK: PLACE":"SECOND COMING IS LOOKING FOR IT",rect.x+9,rect.y+25);
 
     types.forEach((type,index)=>{
-      const sx=x+10+index*52;
-      const sy=y+34;
-      ctx.fillStyle="rgba(255,255,255,0.055)";
-      ctx.fillRect(sx,sy,46,36);
-      ctx.strokeStyle="rgba(220,235,255,0.16)";
-      ctx.strokeRect(sx+0.5,sy+0.5,45,35);
-      this.buildWorld.drawBlock(ctx,sx+16,sy+17,type,20);
+      const sx=rect.x+8+index*(rect.slotSize+rect.gap);
+      const sy=rect.y+34;
+      const selected=type===this.selectedBlockType;
+      ctx.fillStyle=selected?"rgba(148,238,164,0.22)":"rgba(255,255,255,0.055)";
+      ctx.fillRect(sx,sy,rect.slotSize,rect.slotSize);
+      ctx.strokeStyle=selected?"#a5f0b0":"rgba(220,235,255,0.2)";
+      ctx.strokeRect(sx+0.5,sy+0.5,rect.slotSize-1,rect.slotSize-1);
+      this.buildWorld.drawBlock(ctx,sx+rect.slotSize*0.5,sy+rect.slotSize*0.5,type,22,selected);
       ctx.textAlign="center";
-      ctx.font="bold 6.5px Segoe UI,Arial";
+      ctx.font="bold 5.5px Segoe UI,Arial";
       ctx.fillStyle="#dce8f8";
-      ctx.fillText(labels[index],sx+34,sy+22);
+      ctx.fillText(String(index+1),sx+rect.slotSize-5,sy+8);
     });
     ctx.restore();
+  }
+
+  drawMouseCursor(ctx) {
+    const pointer=this.pointer;
+    if(!pointer.visible) return;
+    ctx.save();
+    ctx.translate(pointer.x,pointer.y);
+    ctx.shadowColor="rgba(0,0,0,0.75)";
+    ctx.shadowBlur=3;
+    ctx.fillStyle=pointer.down?"#bde7ff":"#ffffff";
+    ctx.strokeStyle="#13202d";
+    ctx.lineWidth=1.5;
+    ctx.lineJoin="round";
+    ctx.beginPath();
+    ctx.moveTo(0,0);
+    ctx.lineTo(0,19);
+    ctx.lineTo(5,14);
+    ctx.lineTo(10,23);
+    ctx.lineTo(14,21);
+    ctx.lineTo(9,12);
+    ctx.lineTo(17,12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur=0;
+    if(pointer.clickPulse>0) {
+      ctx.globalAlpha=pointer.clickPulse*0.55;
+      ctx.strokeStyle="#b8efff";
+      ctx.lineWidth=1.5;
+      ctx.beginPath();
+      ctx.arc(5,9,5+(1-pointer.clickPulse)*13,0,Math.PI*2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawHoveredBlock(ctx) {
+    if(!this.pointer.visible||!this.buildWorld.creativeUnlocked) return;
+    const block=this.buildWorld.blockAtScreen(this.pointer.x,this.pointer.y);
+    if(!block) return;
+    this.buildWorld.drawBlock(
+      ctx,
+      this.buildWorld.gridCenterX(block.x),
+      this.buildWorld.gridCenterY(block.y),
+      block.type,
+      this.buildWorld.tile,
+      true
+    );
   }
 
   drawBuildEffects(ctx) {
@@ -710,5 +780,7 @@ export class DesktopCharacters {
     }
 
     this.drawCreativeHud(ctx);
+    this.drawHoveredBlock(ctx);
+    this.drawMouseCursor(ctx);
   }
 }
