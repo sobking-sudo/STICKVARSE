@@ -209,7 +209,11 @@ export class DesktopCreativeMind {
     const maxX=anchor+Math.max(...blueprint.cells.map(cell=>cell.x));
     const leftX=world.gridCenterX(anchor)-world.tile*0.5-22;
     const rightX=world.gridCenterX(maxX)+world.tile*0.5+22;
-    const standX=Math.abs(state.x-leftX)<Math.abs(state.x-rightX)?leftX:rightX;
+    const standX=clamp(
+      Math.abs(state.x-leftX)<Math.abs(state.x-rightX)?leftX:rightX,
+      25,
+      world.width-25
+    );
     this.goal={
       type:"build",
       name:blueprint.name,
