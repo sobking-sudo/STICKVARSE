@@ -55,8 +55,9 @@ export class WorldModel {
         continue;
       }
       const actor=world.agents.find(item=>item.id===event.actorId);
-      const distance=actor?Math.abs(actor.x-agent.x):Infinity;
-      const relevance=actor?(distance<520?1:0.35):0.72;
+      const distance=actor?Math.hypot(actor.x-agent.x,actor.y-agent.y):Infinity;
+      const sensed=perception.recentEvents?.find(item=>item.time===event.time&&item.message===event.message);
+      const relevance=actor?(distance<520?1:distance<760&&sensed?.audible?0.58:0.28):0.72;
       if(relevance>0.4) {
         const understood=this.interpret(event,actor,agent,world);
         if(understood) {
