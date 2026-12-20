@@ -310,6 +310,7 @@ export class DesktopCreativeMind {
       this.remember("discovery","I saw Minecraft being picked up and learned I can create blocks too.",storyWorld?.time||0);
       if(agent.id!==world.carrierId) state.label="CREATIVE MODE!";
     }
+    agent.hasCreativePower=true;
     if(world.carrierId===agent.id) state.carryingCube=true;
 
     // After acquiring the icon, characters leave the application and use the whole desktop.
