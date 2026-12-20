@@ -94,6 +94,7 @@ export class DesktopCreativeMind {
         state.gesture="lift";
         state.gestureTime=1.25;
         state.label="CREATIVE MODE!";
+        this.goal={type:"pickup",elapsed:0,duration:0.9};
         this.remember("discovery","I picked up the Minecraft desktop icon and unlocked Creative Mode.",storyWorld?.time||0);
         storyWorld?.emit("creative",agent.definition.name+" picked up Minecraft. Creative Mode is now active!",agent.id);
       }
@@ -322,6 +323,19 @@ export class DesktopCreativeMind {
     }
     agent.hasCreativePower=true;
     if(world.carrierId===agent.id) state.carryingCube=true;
+
+    if(this.goal?.type==="pickup") {
+      this.goal.elapsed+=dt;
+      state.moveDir=0;
+      state.gesture="lift";
+      state.gestureTime=0.12;
+      state.label="CREATIVE MODE!";
+      if(this.goal.elapsed>=this.goal.duration) {
+        this.goal=null;
+        this.thinkTimer=0.15;
+      }
+      return;
+    }
 
     // After acquiring the icon, characters leave the application and use the whole desktop.
     if(!state.grounded||state.platformId!=="desktop-floor") {
