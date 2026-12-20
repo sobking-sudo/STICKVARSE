@@ -227,11 +227,69 @@ export class DesktopBuildWorld {
     return {name:"LIGHT TOWER",cells};
   }
 
-  blueprintFor(agent,variation=0) {
+  inspiredBlueprint(agent,source,variation=0) {
+    const cells=[];
+    const put=(x,y,type)=>cells.push({x,y,type});
+    const id=agent.id;
+    const palettes={
+      "second-coming":["planks","wood","glass","gold"],
+      blue:["wood","leaves","planks","glass"],
+      green:["stone","wood","gold","leaves"],
+      yellow:["yellow","red","green","blue"],
+      red:["brick","stone","obsidian","red"],
+      purple:["purple","diamond","glass","blue"],
+      "king-orange":["obsidian","gold","stone","diamond"]
+    };
+    const palette=palettes[id]||palettes["second-coming"];
+    const base=palette[(variation+id.length)%palette.length];
+    const accent=palette[(variation+2)%palette.length];
+    const motif=String(source?.structure||"").toLowerCase();
+
+    // Keep the idea recognizable, but redesign its silhouette for the new builder.
+    if(/tree|forest|canopy/.test(motif)) {
+      for(let y=0;y<4;y++) put(3,y,"wood");
+      for(let x=0;x<7;x++) for(let y=4;y<6-(Math.abs(3-x)>1?1:0);y++) put(x,y,y===4?accent:"leaves");
+      put(2,3,base); put(4,3,base);
+      return {name:"INSPIRED CANOPY",cells};
+    }
+    if(/house|shelter|home/.test(motif)) {
+      for(let x=0;x<7;x++) put(x,0,base);
+      for(let y=1;y<4;y++) { put(0,y,accent); put(6,y,accent); }
+      for(let x=1;x<6;x++) put(x,3,base);
+      put(1,1,"glass"); put(5,1,"glass");
+      put(3,1,"wood"); put(3,2,"wood");
+      for(let x=1;x<6;x++) put(x,4,accent);
+      return {name:"IMPROVED SHELTER",cells};
+    }
+    if(/arch|gate|portal/.test(motif)) {
+      for(let y=0;y<6;y++) { put(0,y,base); put(6,y,base); }
+      for(let x=1;x<6;x++) put(x,5,accent);
+      put(2,1,"glass"); put(4,1,"glass"); put(3,2,"gold");
+      put(2,0,accent); put(4,0,accent);
+      return {name:"REINFORCED GATE",cells};
+    }
+    if(/tower|lighthouse|windmill/.test(motif)) {
+      for(let y=0;y<7;y++) put(3,y,y%2?accent:base);
+      for(let x=1;x<6;x++) { put(x,1,accent); put(x,5,accent); }
+      put(1,2,"glass"); put(5,2,"glass"); put(3,7,"gold");
+      return {name:"SIGNAL TOWER",cells};
+    }
+
+    // Unknown source: build a stable bridge with supports, not a random pile.
+    for(let x=0;x<8;x++) put(x,0,base);
+    for(const x of [0,1,6,7]) { put(x,1,accent); put(x,2,accent); }
+    for(let x=2;x<6;x++) put(x,1,"glass");
+    put(3,2,accent); put(4,2,accent);
+    return {name:"ADAPTED SKY BRIDGE",cells};
+  }
+
+  blueprintFor(agent,variation=0,inspiration=[]) {
     const id=agent.id;
     const cells=[];
     const put=(x,y,type)=>cells.push({x,y,type});
 
+    const source=inspiration.slice().reverse().find(item=>item&&item.structure&&item.owner!==id);
+    if(source) return this.inspiredBlueprint(agent,source,variation);
     if(variation>=2) return this.proceduralBlueprint(agent,variation);
 
     if(variation>0) {
