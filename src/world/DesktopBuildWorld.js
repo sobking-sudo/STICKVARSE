@@ -46,6 +46,7 @@ export class DesktopBuildWorld {
     this.unlockedAt=0;
     this.storageKey="stickverse.desktop-builds.v3";
     this.load();
+    if(this.creativeUnlocked) document.querySelector("#minecraftArtifact")?.classList.add("minecraft-picked-up");
   }
 
   load() {
