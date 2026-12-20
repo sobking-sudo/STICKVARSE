@@ -86,7 +86,7 @@ export class VoxelMind {
       Math.abs(a.x - state.x) - Math.abs(b.x - state.x)
     )[0];
 
-    if (nearest && this.sparCooldown <= 0 &&
+    if (nearest && this.sparCooldown <= 0 && !(state.sparLockedUntil > 0) &&
         traits.competitiveness > 0.58 && traits.assertiveness > 0.48) {
       add("spar", 0.16 + traits.competitiveness * 0.31 +
         traits.assertiveness * 0.12 + (nearest.id === "red" ? 0.025 : 0),
@@ -341,6 +341,10 @@ export class VoxelMind {
       return;
     }
 
+    if (opponent.sparLockedUntil > 0 && opponent.sparPartner !== this.agent.id) {
+      this.finishGoal(state, false, storyWorld, "Another sparring match already started nearby.");
+      return;
+    }
     const gap = opponent.x - state.x;
     const standX = opponent.x - Math.sign(gap || 1) * 34;
     if (Math.abs(gap) > 58) {
@@ -363,6 +367,8 @@ export class VoxelMind {
     opponent.reactionTimer = Math.max(opponent.reactionTimer || 0, phase.duration);
     opponent.reactionGesture = phase.other;
     opponent.combatOwner = false;
+    opponent.sparLockedUntil = Math.max(opponent.sparLockedUntil || 0, phase.duration + 0.08);
+    opponent.sparPartner = this.agent.id;
     opponent.label = phase.other.toUpperCase();
     opponent.facing = -state.facing;
 
