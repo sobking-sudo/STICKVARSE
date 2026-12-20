@@ -472,7 +472,11 @@ export class DesktopCharacters {
     const crouch=(state.landPulse||0)*3.5+(state.gesture==="guard"?2:0);
     const lookX=state.lookAt?clamp((state.lookAt.x-state.x)/150,-1,1)*2.7:0;
     const headY=-51+idle+crouch*0.3;
-    const headTilt=state.gesture==="think"?-0.11:state.gesture==="surprised"?0.09:state.gesture==="inspect"?-0.06:Math.sin(state.animationTime*1.25)*0.018;
+    const emotions=agent.brain?.emotions;
+    const headTilt=state.gesture==="think"?-0.11:state.gesture==="surprised"?0.09:state.gesture==="inspect"?-0.06:
+      emotions?.fear>0.58?0.075:emotions?.joy>0.68?-0.045:emotions?.frustration>0.62?0.055:Math.sin(state.animationTime*1.25)*0.018;
+    const anticipation=emotions?.anticipation||0;
+    const emotionalSway=Math.sin(state.animationTime*(1.1+anticipation))*0.55;
 
     ctx.save();
     ctx.translate(state.x,state.y);
@@ -495,7 +499,7 @@ export class DesktopCharacters {
     ctx.shadowColor=color;
     ctx.shadowBlur=6;
     const neck={x:0,y:-43+crouch};
-    const chest={x:-lean*7,y:-34+crouch};
+    const chest={x:-lean*7+emotionalSway,y:-34+crouch};
     const hip={x:-lean*10,y:-22+crouch};
 
     ctx.beginPath();
@@ -517,6 +521,32 @@ export class DesktopCharacters {
       const gaze=state.lookAt?clamp((state.lookAt.x-state.x)/260,-0.8,0.8):0;
       ctx.beginPath();ctx.arc(-2.6+gaze,eyeY,0.75,0,Math.PI*2);ctx.arc(2.6+gaze,eyeY,0.75,0,Math.PI*2);ctx.fill();
     }
+    // Face: small, readable expressions driven by the character's internal emotional state.
+    const joy=emotions?.joy||0;
+    const fear=emotions?.fear||0;
+    const frustration=emotions?.frustration||0;
+    const surprise=emotions?.surprise||0;
+    ctx.strokeStyle=color;
+    ctx.lineWidth=1.05;
+    ctx.lineCap="round";
+    if(frustration>0.58) {
+      ctx.beginPath();ctx.moveTo(-4.1,-2.8);ctx.lineTo(-1.2,-1.9);
+      ctx.moveTo(1.2,-1.9);ctx.lineTo(4.1,-2.8);ctx.stroke();
+    } else if(joy>0.62) {
+      ctx.beginPath();ctx.moveTo(-4,-3.1);ctx.quadraticCurveTo(-2,-4.1,-0.8,-3);
+      ctx.moveTo(0.8,-3);ctx.quadraticCurveTo(2,-4.1,4,-3.1);ctx.stroke();
+    }
+    ctx.beginPath();
+    if(surprise>0.66||fear>0.66) {
+      ctx.ellipse(0,3.1,1.35,1.8+surprise*1.1,0,0,Math.PI*2);
+    } else if(joy>0.58) {
+      ctx.moveTo(-2.8,2.5);ctx.quadraticCurveTo(0,5.8,2.8,2.5);
+    } else if(frustration>0.55) {
+      ctx.moveTo(-2.5,4);ctx.quadraticCurveTo(0,1.9,2.5,4);
+    } else {
+      ctx.moveTo(-1.8,3.2);ctx.lineTo(1.8,3.2);
+    }
+    ctx.stroke();
     ctx.restore();
     this.drawSegment(ctx,{x:lookX*0.35,y:neck.y},chest,lineWidth*0.92);
     this.drawSegment(ctx,chest,hip,lineWidth*1.04);
