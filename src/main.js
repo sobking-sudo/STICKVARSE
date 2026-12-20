@@ -1,3 +1,4 @@
+import { MinecraftWorldView } from "./minecraft/MinecraftWorldView.js";
 import "./ui/Desktop.js";
 import { CHARACTERS } from "./data/characters.js";
 import { World } from "./core/World.js";
@@ -22,6 +23,7 @@ world.agents = agents;
 
 const renderer = new Renderer(canvas, world);
 const desktopCharacters = new DesktopCharacters(document.querySelector("#desktop"));
+const minecraftView = new MinecraftWorldView(document.querySelector("#minecraftRoot"), agents, world);
 
 let selected = agents[0];
 let paused = false;
