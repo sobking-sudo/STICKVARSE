@@ -362,6 +362,19 @@ export class VoxelWorld {
     ctx.closePath();
     ctx.fill();
 
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left + 1, topY + 4, size - 2, faceHeight - 5);
+    ctx.clip();
+    const seed = Math.abs(Math.floor(centerX * 7 + centerY * 3 + type.length * 19));
+    for (let i = 0; i < 6; i += 1) {
+      const px = left + 2 + ((seed + i * 7) % Math.max(4, size - 5));
+      const py = topY + 5 + ((seed + i * 11) % Math.max(4, faceHeight - 7));
+      ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.10)" : "rgba(20,20,20,0.10)";
+      ctx.fillRect(px, py, 2 + (i % 2), 2);
+    }
+    ctx.restore();
+
     ctx.strokeStyle = "rgba(15,25,22,0.38)";
     ctx.lineWidth = 1;
     ctx.strokeRect(left + 0.5, topY + 3.5, size - 1, faceHeight - 4);
