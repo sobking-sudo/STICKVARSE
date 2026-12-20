@@ -479,8 +479,11 @@ export class DesktopCharacters {
   drawCharacter(ctx,agent,state) {
     const speed=Math.abs(state.vx);
     const moving=state.grounded&&speed>16;
-    const phase=state.animationTime*(7+speed*0.035);
-    const stride=moving?Math.sin(phase)*Math.min(11,4+speed*0.045):0;
+    const gaitRate=7+Math.min(5,speed*0.035);
+    const phase=state.animationTime*gaitRate;
+    const gait= moving ? Math.sin(phase) : 0;
+    const stride=moving?gait*Math.min(13,4+speed*0.052):0;
+    const runIntensity=clamp((speed-115)/105,0,1);
     const breath=Math.sin(state.animationTime*2.35)*0.7;
     const idle=Math.sin(state.animationTime*2.1)*1.1+breath;
     const airborne=!state.grounded;
@@ -489,15 +492,22 @@ export class DesktopCharacters {
     const king=agent.id==="king-orange";
     const color=agent.definition.color;
     const lineWidth=king?4.8:3.8;
-    const lean=clamp(state.vx/520,-0.22,0.22);
-    const crouch=(state.landPulse||0)*3.5+(state.gesture==="guard"?2:0);
-    const lookX=state.lookAt?clamp((state.lookAt.x-state.x)/150,-1,1)*2.7:0;
-    const headY=-51+idle+crouch*0.3;
-    const emotions=agent.brain?.emotions;
-    const headTilt=state.gesture==="think"?-0.11:state.gesture==="surprised"?0.09:state.gesture==="inspect"?-0.06:
-      emotions?.fear>0.58?0.075:emotions?.joy>0.68?-0.045:emotions?.frustration>0.62?0.055:Math.sin(state.animationTime*1.25)*0.018;
+    const gesture=state.gesture||"idle";
+    const gesturePhase=clamp(1-(state.gestureTime||0)/0.42,0,1);
     const anticipation=emotions?.anticipation||0;
-    const emotionalSway=Math.sin(state.animationTime*(1.1+anticipation))*0.55;
+    const impact=clamp(state.landPulse||0,0,1);
+    const squash=impact*4.8+(jumping?clamp(-state.vy/900,0,0.9)*-2.2:0);
+    const lean=clamp(state.vx/470,-0.28,0.28)+(jumping?-.09:falling?.08:0);
+    const crouch=impact*5.2+(gesture==="guard"?2.4:0)+(gesture==="windup"?2.8:0);
+    const lookX=state.lookAt?clamp((state.lookAt.x-state.x)/150,-1,1)*3.4:0;
+    const headY=-51+idle+crouch*0.3-squash*0.18;
+    const emotions=agent.brain?.emotions;
+    const headTilt=gesture==="think"?-0.13:gesture==="surprised"?0.11:gesture==="inspect"?-0.075:
+      emotions?.fear>0.58?0.08:emotions?.joy>0.68?-0.05:emotions?.frustration>0.62?0.06:
+      Math.sin(state.animationTime*1.25)*0.022;
+    const emotionalSway=Math.sin(state.animationTime*(1.1+anticipation))*0.72;
+    const secondaryHeadBob=Math.sin(state.animationTime*3.1+0.65)*0.65;
+    const armCounterSwing=moving?gait*0.92:Math.sin(state.animationTime*1.6)*0.12;
 
     ctx.save();
     ctx.translate(state.x,state.y);
@@ -506,7 +516,8 @@ export class DesktopCharacters {
       state.gesture==="stagger"?0.32:
       state.gesture==="strike"?0.16:
       state.gesture==="windup"?-0.1:0;
-    ctx.rotate(lean*(airborne?1.15:0.7)+actionLean);
+    ctx.rotate(lean*(airborne?1.2:0.78)+actionLean+emotionalSway*0.002);
+    ctx.scale(1+impact*0.045,1-impact*0.055);
 
     ctx.fillStyle="rgba(4,10,20,0.3)";
     ctx.beginPath();
@@ -519,9 +530,9 @@ export class DesktopCharacters {
     ctx.lineJoin="round";
     ctx.shadowColor=color;
     ctx.shadowBlur=6;
-    const neck={x:0,y:-43+crouch};
-    const chest={x:-lean*7+emotionalSway,y:-34+crouch};
-    const hip={x:-lean*10,y:-22+crouch};
+    const neck={x:0,y:-43+crouch+secondaryHeadBob*0.18};
+    const chest={x:-lean*8+emotionalSway,y:-34+crouch+Math.abs(gait)*0.65-squash*0.22};
+    const hip={x:-lean*10,y:-22+crouch+Math.abs(gait)*0.25};
 
     ctx.beginPath();
     ctx.save();
@@ -629,11 +640,12 @@ export class DesktopCharacters {
       leftElbow={x:-20,y:-48};leftHand={x:-29,y:-55};
       rightElbow={x:20,y:-46};rightHand={x:29,y:-52};
     } else {
-      const swing=moving?-stride*0.78:Math.sin(state.animationTime*1.6)*1.4;
-      leftElbow={x:-11+swing*0.38,y:-29};
-      rightElbow={x:11-swing*0.38,y:-29};
-      leftHand={x:-13+swing,y:-16+Math.abs(stride)*0.12};
-      rightHand={x:13-swing,y:-16+Math.abs(stride)*0.12};
+      const swing=moving?-stride*0.9:Math.sin(state.animationTime*1.6)*1.6;
+      const armBounce=moving?Math.abs(gait)*1.2:Math.sin(state.animationTime*2.4)*0.45;
+      leftElbow={x:-11+swing*0.42,y:-29-armBounce};
+      rightElbow={x:11-swing*0.42,y:-29-armBounce};
+      leftHand={x:-13+swing,y:-16+Math.abs(stride)*0.16-armBounce};
+      rightHand={x:13-swing,y:-16+Math.abs(stride)*0.16-armBounce};
     }
 
     this.drawSegment(ctx,leftShoulder,leftElbow,lineWidth*0.9);
@@ -659,9 +671,13 @@ export class DesktopCharacters {
     } else {
       leftKnee={x:-5+stride*0.42,y:-11+crouch*0.2};
       rightKnee={x:5-stride*0.42,y:-11+crouch*0.2};
-      const stepLift=moving?Math.max(0,Math.sin(phase*2))*3.2:0;
-      leftFoot={x:-7+stride,y:-1-stepLift};
-      rightFoot={x:7-stride,y:-1-Math.max(0,-Math.sin(phase*2))*3.2};
+      const leftLift=moving?Math.max(0,Math.sin(phase))*5.2:0;
+      const rightLift=moving?Math.max(0,-Math.sin(phase))*5.2:0;
+      const kneeDrive=moving?Math.abs(gait)*2.1:0;
+      leftKnee.y+=kneeDrive;
+      rightKnee.y+=kneeDrive;
+      leftFoot={x:-7+stride,y:-1-leftLift};
+      rightFoot={x:7-stride,y:-1-rightLift};
     }
 
     this.drawSegment(ctx,leftHip,leftKnee,lineWidth);
