@@ -45,7 +45,7 @@ export class DesktopBuildWorld {
     this.creativeUnlocked=false;
     this.carrierId=null;
     this.unlockedAt=0;
-    this.storageKey="stickverse.desktop-builds.v3";
+    this.storageKey="stickverse.desktop-builds.v4";
     this.load();
     if(this.creativeUnlocked) document.querySelector("#minecraftArtifact")?.classList.add("minecraft-picked-up");
   }
@@ -53,7 +53,7 @@ export class DesktopBuildWorld {
   load() {
     try {
       const saved=JSON.parse(localStorage.getItem(this.storageKey)||"null");
-      if (!saved || saved.version!==3) return;
+      if (!saved || saved.version!==4) return;
       if (Array.isArray(saved.blocks)) this.blocks=new Map(saved.blocks);
       if (Array.isArray(saved.buildHistory)) this.buildHistory=saved.buildHistory.slice(-30);
       this.creativeUnlocked=!!saved.creativeUnlocked;
@@ -70,7 +70,7 @@ export class DesktopBuildWorld {
   save() {
     try {
       localStorage.setItem(this.storageKey,JSON.stringify({
-        version:3,
+        version:4,
         blocks:Array.from(this.blocks.entries()),
         buildHistory:this.buildHistory.slice(-30),
         creativeUnlocked:this.creativeUnlocked,
