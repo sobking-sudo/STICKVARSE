@@ -14,12 +14,12 @@ export class MinecraftWorldView{
   this.root=root;this.agents=agents;this.storyWorld=storyWorld;this.canvas=root.querySelector("canvas");this.ctx=this.canvas.getContext("2d");
   this.mode="explore";this.selected="grass";this.tileW=42;this.tileH=22;this.cols=48;this.rows=34;
   this.camera={x:23.5,y:16.5,zoom:1};this.blocks=new Map();this.terrain=[];this.heights=[];this.decor=[];
-  this.pointer={x:-1,y:-1,active:false};this.clock=0;this.lastFrame=0;
+  this.pointer={x:-1,y:-1,active:false};this.clock=0;this.lastFrame=0;this.cinematic=null;
   this.player={x:23,y:16,tx:23,ty:16,walk:0,face:1};this.actors=[];this.generate();this.spawnActors();
   this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(root);
   this.canvas.addEventListener("pointermove",e=>this.onPointerMove(e));this.canvas.addEventListener("pointerleave",()=>this.pointer.active=false);
   this.canvas.addEventListener("click",e=>this.handleClick(e));this.keyHandler=e=>this.handleKey(e);window.addEventListener("keydown",this.keyHandler);
-  root.querySelectorAll("[data-mc-mode]").forEach(b=>b.addEventListener("click",()=>{this.mode=b.dataset.mcMode;this.updateToolbar();}));
+  root.querySelectorAll("[data-mc-mode]").forEach(b=>b.addEventListener("click",()=>{this.mode=b.dataset.mcMode;if(this.mode==="cinematic")this.startCinematic();this.updateToolbar();}));
   root.querySelectorAll("[data-mc-block]").forEach(b=>b.addEventListener("click",()=>{this.selected=b.dataset.mcBlock;this.updateToolbar();}));
   this.updateToolbar();this.resize();this.frame=this.frame.bind(this);requestAnimationFrame(this.frame);
  }
@@ -92,7 +92,48 @@ export class MinecraftWorldView{
   if(a.mode==="celebrate"){line(0,sy,-7,-34,2.7);line(0,sy,7,-34,2.7);}c.restore();
   c.textAlign="center";c.font="bold "+Math.max(8,9*s)+"px Segoe UI";c.fillStyle="rgba(20,38,48,.75)";c.fillText(a.name,p.x+1,p.y-53*s+1);c.fillStyle="#fff";c.fillText(a.name,p.x,p.y-53*s);
  }
+ drawPortal(){
+  const p=this.project(43,17,1.5),c=this.ctx,pulse=1+Math.sin(this.clock*3)*.06;
+  c.save();c.translate(p.x,p.y-23*this.camera.zoom);c.scale(pulse,1);
+  c.shadowColor="#75d9ff";c.shadowBlur=28;c.strokeStyle="#b6f1ff";c.lineWidth=5*this.camera.zoom;
+  c.beginPath();c.ellipse(0,0,17*this.camera.zoom,31*this.camera.zoom,0,0,Math.PI*2);c.stroke();
+  c.shadowBlur=0;const g=c.createRadialGradient(0,0,2,0,0,28*this.camera.zoom);g.addColorStop(0,"rgba(125,215,255,.52)");g.addColorStop(1,"rgba(65,105,230,0)");
+  c.fillStyle=g;c.beginPath();c.ellipse(0,0,15*this.camera.zoom,28*this.camera.zoom,0,0,Math.PI*2);c.fill();c.restore();
+ }
  drawPlayer(){this.drawActor({x:this.player.x,y:this.player.y,face:this.player.face,walk:this.player.walk,color:"#ffcf69",mode:"idle",tx:this.player.tx,ty:this.player.ty,name:"YOU"},false);}
+ startCinematic(){
+  this.cinematic={time:0,bridgeBuilt:0,caption:"A strange light appears beyond the coast.",finished:false};
+  this.camera.zoom=1.08;this.camera.x=34;this.camera.y=17;
+  this.actors.forEach((a,i)=>{a.goal="story";a.mode="observe";a.think=999;a.tx=22+i*.3;a.ty=16+(i%3);});
+  this.emit("A cinematic story sequence began: the explorers discovered a mysterious portal.");
+ }
+ updateCinematic(dt){
+  const s=this.cinematic;if(!s)return;s.time+=dt;const t=s.time;
+  if(t<3){s.caption="Something is glowing across the water...";this.camera.x=lerp(this.camera.x,35,.025);this.camera.y=lerp(this.camera.y,17,.025);}
+  else if(t<7){
+   s.caption="Red approaches first. Blue follows, carefully watching.";
+   const red=this.actors[0],blue=this.actors[1];if(red){red.tx=40;red.ty=17;red.mode="walk";}if(blue){blue.tx=39;blue.ty=19;blue.mode="walk";}
+  }else if(t<11){
+   s.caption="The team builds a bridge so nobody is left behind.";
+   this.actors.slice(2,5).forEach((a,i)=>{a.tx=34+i; a.ty=17+(i%2);a.mode="build";});
+   if(s.bridgeBuilt<7){const x=36+s.bridgeBuilt;this.blocks.set(this.key(x,17),"planks");s.bridgeBuilt++;}
+  }else if(t<15){
+   s.caption="One by one, the others gather at the portal.";
+   this.actors.forEach((a,i)=>{a.tx=40-(i%3);a.ty=17+(i%3)-1;a.mode="walk";});
+   this.camera.x=lerp(this.camera.x,40,.035);this.camera.y=lerp(this.camera.y,17,.035);
+  }else if(t<19){
+   s.caption="The portal opens. Their next adventure begins.";
+   this.actors.forEach(a=>{a.mode="celebrate";a.tx=a.x;a.ty=a.y;});
+  }else{
+   s.caption="SCENE COMPLETE";s.finished=true;this.mode="explore";this.updateToolbar();
+   if(t>21){this.cinematic=null;return;}
+  }
+  for(const a of this.actors){const dx=a.tx-a.x,dy=a.ty-a.y,d=Math.hypot(dx,dy);if(d>.12){const step=Math.min(d,2.1*dt);a.x+=dx/d*step;a.y+=dy/d*step;a.face=dx>=0?1:-1;a.walk+=dt*9;}}
+ }
+ drawCinematicCaption(){
+  if(!this.cinematic)return;const c=this.ctx,w=Math.min(this.viewW-36,560),x=(this.viewW-w)/2,y=this.viewH-58;
+  c.fillStyle="rgba(5,14,25,.76)";c.fillRect(x,y,w,40);c.fillStyle="#d9efff";c.font="600 12px Segoe UI";c.textAlign="center";c.fillText(this.cinematic.caption,this.viewW/2,y+25);c.textAlign="left";
+ }
  emit(message){try{this.storyWorld?.emit("minecraft",message);}catch{}}
  onPointerMove(e){const r=this.canvas.getBoundingClientRect();this.pointer.x=e.clientX-r.left;this.pointer.y=e.clientY-r.top;this.pointer.active=true;}
  handleClick(e){
@@ -131,12 +172,12 @@ export class MinecraftWorldView{
  }
  render(){
   const c=this.ctx;c.clearRect(0,0,this.viewW,this.viewH);this.drawSky();this.drawTerrain();
-  for(const a of this.actors)this.drawActor(a,a.agent.id===this.agents[0]?.id);this.drawPlayer();
+  this.drawPortal();for(const a of this.actors)this.drawActor(a,a.agent.id===this.agents[0]?.id);this.drawPlayer();this.drawCinematicCaption();
   if(this.pointer.active){const t=this.unproject(this.pointer.x,this.pointer.y);if(this.inside(t.x,t.y)){const p=this.project(t.x,t.y,(this.heights[t.y][t.x]||0)+.1),w=this.tileW*this.camera.zoom*.5,h=this.tileH*this.camera.zoom*.5;c.beginPath();c.moveTo(p.x,p.y-h);c.lineTo(p.x+w,p.y);c.lineTo(p.x,p.y+h);c.lineTo(p.x-w,p.y);c.closePath();c.strokeStyle="#fff";c.lineWidth=2;c.stroke();}}
   const g=c.createLinearGradient(0,0,0,this.viewH);g.addColorStop(0,"rgba(12,35,55,.10)");g.addColorStop(1,"rgba(12,35,55,.02)");c.fillStyle=g;c.fillRect(0,0,this.viewW,this.viewH);
   c.fillStyle="rgba(17,35,47,.65)";c.fillRect(12,12,160,25);c.fillStyle="#eaf7ff";c.font="bold 10px Segoe UI";c.fillText("STICKVERSE · OVERWORLD",22,28);
   c.fillStyle="rgba(17,35,47,.58)";c.fillRect(this.viewW-142,12,130,25);c.fillStyle="#eaf7ff";c.textAlign="right";c.fillText("LIVE MINDS  "+this.actors.length,this.viewW-22,28);c.textAlign="left";
  }
  updateToolbar(){this.root.querySelectorAll("[data-mc-mode]").forEach(b=>b.classList.toggle("active",b.dataset.mcMode===this.mode));this.root.querySelectorAll("[data-mc-block]").forEach(b=>b.classList.toggle("active",b.dataset.mcBlock===this.selected));}
- frame(t){if(!this.root.isConnected)return;const dt=this.lastFrame?Math.min((t-this.lastFrame)/1000,.05):0;this.lastFrame=t;this.clock+=dt;this.updateActors(dt);this.updatePlayer(dt);this.render();requestAnimationFrame(this.frame);}
+ frame(t){if(!this.root.isConnected)return;const dt=this.lastFrame?Math.min((t-this.lastFrame)/1000,.05):0;this.lastFrame=t;this.clock+=dt;if(this.cinematic)this.updateCinematic(dt);else this.updateActors(dt);this.updatePlayer(dt);this.render();requestAnimationFrame(this.frame);}
 }
