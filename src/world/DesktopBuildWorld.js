@@ -367,8 +367,8 @@ export class DesktopBuildWorld {
     return false;
   }
 
-  reserveBuild(owner,anchor,blueprint) {
-    const cells=new Set(blueprint.map(cell=>keyOf(anchor+cell.x,cell.y)));
+  reserveBuild(owner,anchor,blueprint,baseY=0) {
+    const cells=new Set(blueprint.map(cell=>keyOf(anchor+cell.x,baseY+cell.y)));
     this.buildReservations.set(owner,cells);
   }
 
@@ -386,6 +386,29 @@ export class DesktopBuildWorld {
       solid.right>minX&&solid.left<maxX&&
       bodyBottom>solid.top+0.5&&bodyTop<solid.bottom-0.5
     );
+  }
+
+  findBuildSite(centerX,blueprint,owner=null) {
+    const width=Math.max(...blueprint.map(cell=>cell.x))+1;
+    const maxLocalY=Math.max(...blueprint.map(cell=>cell.y));
+    const preferred=clamp(this.screenToGridX(centerX)-Math.floor(width/2),0,this.columns-width);
+    const offsets=[0,-3,3,-6,6,-9,9,-12,12,-16,16,-20,20,-24,24,-28,28];
+    const baseLevels=[0,4,8,12,14];
+    for(const baseY of baseLevels) {
+      if(baseY+maxLocalY>22) continue;
+      const fitsAt=anchor=>blueprint.every(cell=>
+        !this.hasBlock(anchor+cell.x,baseY+cell.y)&&
+        !this.isReserved(anchor+cell.x,baseY+cell.y,owner)
+      );
+      for(const offset of offsets) {
+        const anchor=clamp(preferred+offset,0,Math.max(0,this.columns-width));
+        if(fitsAt(anchor)) return {anchor,baseY};
+      }
+      for(let anchor=0;anchor<=this.columns-width;anchor++) {
+        if(fitsAt(anchor)) return {anchor,baseY};
+      }
+    }
+    return null;
   }
 
   findAnchor(centerX,blueprint,owner=null,actor=null) {
