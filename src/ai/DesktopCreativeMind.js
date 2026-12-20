@@ -1,9 +1,13 @@
+import { DecisionEngine } from "../brain/DecisionEngine.js";
+
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const distance=(a,b)=>Math.hypot((a.x||0)-(b.x||0),(a.y||0)-(b.y||0));
 
 export class DesktopCreativeMind {
   constructor(agent) {
     this.agent=agent;
+    this.decisionEngine=new DecisionEngine();
+    this.lastDecision=null;
     this.storageKey="stickverse.desktop-mind.v5."+agent.id;
     this.memories=[];
     this.buildsCompleted=0;
@@ -361,6 +365,8 @@ export class DesktopCreativeMind {
     world.recordBuild(this.agent.id,finishedName,storyWorld?.time||0);
     world.releaseBuild(this.agent.id);
     this.buildsCompleted++;
+    this.agent.brain?.learning?.reinforce("create",0.82);
+    this.agent.brain?.memory?.remember("outcome","Completed a desktop build: "+finishedName,storyWorld?.time||0);
     this.remember("success","I finished "+finishedName.toLowerCase()+". Now I can improve it or create something different.",storyWorld?.time||0);
     this.emit(storyWorld,"building",agentMessage(this.agent.definition.name,finishedName));
     state.gesture="celebrate";
@@ -390,6 +396,8 @@ export class DesktopCreativeMind {
     if(!target) {
       world.releaseBuild(agent.id);
       this.demolitionsCompleted++;
+      this.agent.brain?.learning?.reinforce("remodel",0.78);
+      this.agent.brain?.memory?.remember("outcome","Remodeled part of an older desktop creation",storyWorld?.time||0);
       this.remember("remodel","I removed part of my old design and made room for a new idea.",storyWorld?.time||0);
       this.goal={type:"showcase",elapsed:0,duration:0.8};
       this.thinkTimer=0.7;
@@ -430,35 +438,107 @@ export class DesktopCreativeMind {
     }
   }
 
+  chooseCognitiveAction(agent,state,actors,world,time,storyWorld) {
+    const brain=agent.brain;
+    if(!brain?.emotions||!brain?.memory||!brain?.learning) return false;
+
+    const traits=agent.definition.traits;
+    const candidates=[{
+      type:"create",
+      desktopAction:"build",
+      title:"Design a new desktop creation",
+      reason:"I want to make something original instead of repeating an old design.",
+      baseScore:0.62,
+      targetX:world.width*0.55
+    }];
+
+    const ownBlocks=world.ownedBlocks(agent.id);
+    const canRemodel=this.buildsCompleted>=2&&
+      this.demolitionsCompleted<Math.floor(this.buildsCompleted/2)&&ownBlocks.length>=10;
+    if(canRemodel) {
+      candidates.push({
+        type:"remodel",
+        desktopAction:"remodel",
+        title:"Improve one of my older creations",
+        reason:"Changing part of an old design may teach me a better way to build.",
+        baseScore:0.51,
+        targetX:state.x
+      });
+    }
+
+    const mouse=world.mouse;
+    if(mouse?.visible&&(mouse.down||(mouse.idleTime??999)<2.1)&&
+      this.mouseCooldown<=0&&traits.curiosity>0.5) {
+      candidates.push({
+        type:"investigate",
+        desktopAction:"mouse",
+        title:"Investigate the mouse pointer",
+        reason:"The pointer can change the world, so observing it may teach me something.",
+        baseScore:0.44,
+        targetX:clamp(mouse.x,24,world.width-24)
+      });
+    }
+
+    const otherBuilds=(world.buildHistory||[]).filter(item=>item.owner!==agent.id);
+    const latestOtherBuild=otherBuilds.slice().reverse().find(build=>
+      actors.some(actor=>actor.id===build.owner)
+    );
+    if(latestOtherBuild&&traits.sociability>0.35) {
+      const friend=actors.find(actor=>actor.id===latestOtherBuild.owner);
+      if(friend) {
+        candidates.push({
+          type:"socialize",
+          desktopAction:"visit",
+          title:"Visit "+friend.name+"'s creation",
+          reason:"I can learn by observing another character and sharing ideas.",
+          baseScore:0.39,
+          targetId:friend.id,
+          targetX:friend.x
+        });
+      }
+    }
+
+    const result=this.decisionEngine.evaluate(agent,candidates,{
+      emotions:brain.emotions,
+      memory:brain.memory,
+      learning:brain.learning,
+      world:{time}
+    });
+    this.lastDecision=result;
+    const chosen=result.chosen;
+    if(!chosen) return false;
+
+    const explanation=chosen.decision?.explanation||chosen.reason;
+    this.remember(
+      "decision",
+      "I compared several possible actions and chose "+chosen.title.toLowerCase()+
+        " because "+explanation+".",
+      time
+    );
+
+    if(chosen.desktopAction==="remodel") {
+      if(this.chooseDemolitionGoal(agent,state,world,time,storyWorld)) return true;
+    } else if(chosen.desktopAction==="mouse") {
+      this.goal={type:"mouse",elapsed:0,duration:1.1+Math.random()*0.9};
+      this.remember("curiosity","I chose to investigate the mouse instead of ignoring it.",time);
+      return true;
+    } else if(chosen.desktopAction==="visit") {
+      this.goal={type:"visit",targetId:chosen.targetId,elapsed:0,duration:1.5};
+      this.remember("social","I chose to visit "+chosen.title.replace("Visit ","")+".",time);
+      return true;
+    }
+
+    this.chooseBuildGoal(agent,state,world,time);
+    return true;
+  }
+
   chooseNextAction(agent,state,actors,world,time,storyWorld) {
     if(this.buildsCompleted===0) {
       this.chooseBuildGoal(agent,state,world,time);
       return;
     }
 
-    const ownBlocks=world.ownedBlocks(agent.id);
-    const needsRemodel=this.buildsCompleted>=2&&
-      this.demolitionsCompleted<Math.floor(this.buildsCompleted/2)&&ownBlocks.length>=10;
-    if(needsRemodel&&this.chooseDemolitionGoal(agent,state,world,time,storyWorld)) return;
-
-    const mouse=world.mouse;
-    const traits=agent.definition.traits;
-    if(mouse?.visible&&(mouse.down||(mouse.idleTime??999)<1.8)&&this.mouseCooldown<=0&&traits.curiosity>0.55&&Math.random()<0.52) {
-      this.goal={type:"mouse",elapsed:0,duration:1.1+Math.random()*0.9};
-      this.remember("curiosity","I want to see what the mouse is doing and maybe interact with it.",time);
-      return;
-    }
-
-    const otherBuilds=(world.buildHistory||[]).filter(item=>item.owner!==agent.id);
-    if(otherBuilds.length&&traits.sociability>0.5&&Math.random()<0.16) {
-      const friend=actors.find(other=>other.id===otherBuilds[otherBuilds.length-1].owner&&other.id!==agent.id);
-      if(friend) {
-        this.goal={type:"visit",targetId:friend.id,elapsed:0,duration:1.5};
-        this.remember("social","I want to look at "+friend.name+"'s creation and see how it works.",time);
-        return;
-      }
-    }
-
+    if(this.chooseCognitiveAction(agent,state,actors,world,time,storyWorld)) return;
     this.chooseBuildGoal(agent,state,world,time);
   }
 
@@ -483,6 +563,8 @@ export class DesktopCreativeMind {
     }
     if(this.goal.elapsed>=this.goal.duration) {
       this.remember("learning","I learned that the mouse can point, pick things up, and change my desktop world.",storyWorld?.time||0);
+      agent.brain?.learning?.reinforce("investigate",0.68);
+      agent.brain?.memory?.remember("outcome","Investigated the mouse and learned from its actions",storyWorld?.time||0);
       this.goal=null;
       this.mouseCooldown=4;
       this.thinkTimer=0.8;
@@ -500,6 +582,12 @@ export class DesktopCreativeMind {
     if(Math.abs(state.x-friend.x)>34) {
       this.moveToward(state,friend.x+(state.x<friend.x?-25:25),"GOING TO SEE THE BUILD");
     } else {
+      if(!this.goal.interactionRecorded) {
+        this.goal.interactionRecorded=true;
+        agent.brain?.relationships?.interact(friend.id,"friendly",0.045);
+        agent.brain?.learning?.reinforce("socialize",0.68);
+        agent.brain?.memory?.remember("relationship","Visited "+friend.name+" to study a desktop creation",storyWorld?.time||0);
+      }
       state.moveDir=0;
       state.facing=friend.x>=state.x?1:-1;
       state.gesture="wave";
@@ -648,7 +736,11 @@ export class DesktopCreativeMind {
       demolitionsCompleted:this.demolitionsCompleted,
       mouseInteractions:this.mouseInteractions,
       memories:this.memories.slice(-5),
-      creativeMode:!!this.agent.hasCreativePower
+      creativeMode:!!this.agent.hasCreativePower,
+      mood:this.agent.brain?.emotions?.mood||"Thoughtful",
+      decision:this.lastDecision?.chosen?.title||"Comparing possible actions",
+      reason:this.lastDecision?.chosen?.decision?.explanation||"The character is evaluating its options.",
+      alternatives:(this.lastDecision?.alternatives||[]).slice(0,2).map(item=>item.title)
     };
   }
 }
