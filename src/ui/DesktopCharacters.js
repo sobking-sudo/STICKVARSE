@@ -15,7 +15,7 @@ export class DesktopCharacters {
       width: "100%",
       height: "100%",
       pointerEvents: "none",
-      zIndex: "25"
+      zIndex: "18"
     });
     root.appendChild(this.canvas);
     this.ctx = this.canvas.getContext("2d");
@@ -208,6 +208,10 @@ export class DesktopCharacters {
       state.age += dt;
       state.animationTime += dt;
       state.nextHop -= dt;
+      if (state.buildPulse) {
+        state.buildPulse.time = Math.max(0, state.buildPulse.time - dt);
+        if (state.buildPulse.time <= 0) state.buildPulse = null;
+      }
 
       agent.voxelMind.update(agent, state, actorStates, this.voxels, dt, storyWorld);
 
@@ -511,6 +515,48 @@ export class DesktopCharacters {
     }
   }
 
+  drawVoxelActions(ctx) {
+    for (const state of this.states.values()) {
+      if (state.miningTarget) {
+        const target = state.miningTarget;
+        const amount = target.progress;
+        ctx.save();
+        ctx.globalAlpha = 0.2 + amount * 0.62;
+        ctx.strokeStyle = "#17202a";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(target.x - 6, target.y - 5);
+        ctx.lineTo(target.x - 1, target.y - 1);
+        ctx.lineTo(target.x - 4, target.y + 5);
+        ctx.moveTo(target.x - 1, target.y - 1);
+        ctx.lineTo(target.x + 4, target.y - 4);
+        if (amount > 0.45) {
+          ctx.moveTo(target.x + 1, target.y - 1);
+          ctx.lineTo(target.x + 5, target.y + 5);
+        }
+        if (amount > 0.78) {
+          ctx.moveTo(target.x - 4, target.y + 5);
+          ctx.lineTo(target.x + 2, target.y + 7);
+          ctx.lineTo(target.x + 5, target.y + 5);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (state.buildPulse && state.buildPulse.time > 0) {
+        const pulse = state.buildPulse.time / 0.42;
+        ctx.save();
+        ctx.globalAlpha = pulse * 0.65;
+        ctx.strokeStyle = "#ffe3a3";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(state.buildPulse.x, state.buildPulse.y, 5 + (1 - pulse) * 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
   drawHotbar(ctx, agent) {
     if (!this.layout?.stage || !agent) return;
     const stage = this.layout.stage;
@@ -566,6 +612,7 @@ export class DesktopCharacters {
     ctx.clearRect(0, 0, this.width, this.height);
 
     if (this.layout?.stage) this.voxels.render(ctx, this.layout.stage);
+    this.drawVoxelActions(ctx);
 
     for (const [id, state] of this.states) {
       const agent = agents.find(item => item.id === id);
