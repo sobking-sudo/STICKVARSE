@@ -60,7 +60,7 @@ export class MinecraftWorldView{
     if(tile.x>=0&&tile.x<this.cols&&tile.y>=0&&tile.y<this.rows){const p=this.project(tile.x,tile.y),w=this.tileW*.5,h=this.tileH*.5;c.beginPath();c.moveTo(p.x,p.y-h);c.lineTo(p.x+w,p.y);c.lineTo(p.x,p.y+h);c.lineTo(p.x-w,p.y);c.closePath();c.strokeStyle="#fff";c.lineWidth=2;c.stroke();}
   }
   handleClick(e){const r=this.canvas.getBoundingClientRect(),tile=this.unproject(e.clientX-r.left,e.clientY-r.top),{x,y}=tile;if(x<0||x>=this.cols||y<0||y>=this.rows)return;
-    if(this.mode==="explore"){this.player.x=x;this.player.y=y;this.player.face=x>=this.player.x?1:-1;this.storyWorld.emit("minecraft","The Second Coming explored a new Minecraft tile.");}
+    if(this.mode==="explore"){this.player.face=x>=this.player.x?1:-1;this.player.x=x;this.player.y=y;this.storyWorld.emit("minecraft","The Second Coming explored a new Minecraft tile.");}
     else if(this.mode==="place"){if(this.terrain[y][x]!=="water"&&!this.blocks.has(this.key(x,y)))this.blocks.set(this.key(x,y),this.selected);}
     else if(this.mode==="break"){if(this.blocks.has(this.key(x,y)))this.blocks.delete(this.key(x,y));else if(this.terrain[y][x]!=="water")this.terrain[y][x]="dirt";}
     this.render();
