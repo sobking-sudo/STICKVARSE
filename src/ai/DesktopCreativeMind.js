@@ -207,7 +207,7 @@ export class DesktopCreativeMind {
 
   chooseBuildGoal(agent,state,world,time) {
     const blueprint=world.blueprintFor(agent,this.buildsCompleted);
-    const anchor=world.findAnchor(state.x,blueprint.cells);
+    const anchor=world.findAnchor(state.x,blueprint.cells,agent.id);
     if(anchor===null) {
       this.goal={type:"showcase",elapsed:0,duration:2.4};
       this.remember("reflection","I could not find enough empty desktop space, so I will inspect the other creations.",time);
@@ -228,6 +228,7 @@ export class DesktopCreativeMind {
       standX=rightX;
     }
     standX=clamp(standX,25,world.width-25);
+    world.reserveBuild(agent.id,anchor,blueprint.cells);
     this.goal={
       type:"build",
       name:blueprint.name,
@@ -256,8 +257,17 @@ export class DesktopCreativeMind {
       return;
     }
 
-    if(Math.abs(state.x-goal.standX)>13) {
-      this.moveToward(state,goal.standX,"CHOOSING A BUILD SITE");
+    if(Math.abs(state.x-goal.standX)>28) {
+      const minX=Math.min(state.x,goal.standX)-state.width*0.5;
+      const maxX=Math.max(state.x,goal.standX)+state.width*0.5;
+      const bodyTop=state.y-state.height;
+      const bodyBottom=state.y-3;
+      const blocked=world.getSolids().some(solid=>
+        solid.right>minX&&solid.left<maxX&&
+        bodyBottom>solid.top+0.5&&bodyTop<solid.bottom-0.5
+      );
+      this.moveToward(state,goal.standX,blocked?"JUMPING TO BUILD SITE":"CHOOSING A BUILD SITE");
+      if(blocked&&state.grounded&&state.jumpCooldown<=0) state.jumpRequested=true;
       return;
     }
 
@@ -289,6 +299,7 @@ export class DesktopCreativeMind {
   finishBuild(state,world,storyWorld) {
     const finishedName=this.goal.name;
     world.recordBuild(this.agent.id,finishedName,storyWorld?.time||0);
+    world.releaseBuild(this.agent.id);
     this.buildsCompleted+=1;
     this.remember("success","Finished my "+finishedName.toLowerCase()+" on the desktop.",storyWorld?.time||0);
     storyWorld?.emit("building",this.agent.definition.name+" finished the "+finishedName+".",this.agent.id);
