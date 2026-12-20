@@ -226,7 +226,7 @@ export class DesktopCharacters {
 
       // Keep the body pose alive when it is not controlled by a named action.
       if(state.gestureTime<=0&&state.grounded&&
-        !["build","lift","celebrate","wave","inspect","guard","windup","strike","dodge","stagger","recover"].includes(state.gesture)) {
+        !["build","break","lift","celebrate","wave","inspect","mouse","surprised","guard","windup","strike","dodge","stagger","recover"].includes(state.gesture)) {
         state.gesture=Math.abs(state.vx)>18?"walk":"idle";
       }
     }
