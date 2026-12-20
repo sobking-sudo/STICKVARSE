@@ -126,7 +126,7 @@ export class DesktopCreativeMind {
   }
 
   startBlockExperiment(agent,state,world,time) {
-    const anchor=world.findAnchor(state.x,[{x:0,y:0,type:"grass"}],agent.id,state);
+    const anchor=world.findAnchor(state.x,[{x:0,y:0,type:"grass"}],agent.id);
     if(anchor===null) {
       this.blockExperimentDone=true;
       this.save();
@@ -207,7 +207,7 @@ export class DesktopCreativeMind {
 
   chooseBuildGoal(agent,state,world,time) {
     const blueprint=world.blueprintFor(agent,this.buildsCompleted);
-    const anchor=world.findAnchor(state.x,blueprint.cells,agent.id,state);
+    const anchor=world.findAnchor(state.x,blueprint.cells,agent.id);
     if(anchor===null) {
       this.goal={type:"showcase",elapsed:0,duration:2.4};
       this.remember("reflection","I could not find enough empty desktop space, so I will inspect the other creations.",time);
@@ -217,19 +217,15 @@ export class DesktopCreativeMind {
     const maxX=anchor+Math.max(...blueprint.cells.map(cell=>cell.x));
     const leftX=world.gridCenterX(anchor)-world.tile*0.5-22;
     const rightX=world.gridCenterX(maxX)+world.tile*0.5+22;
-    const canStandLeft=leftX>=25&&!world.pathIsBlocked(state,leftX);
-    const canStandRight=rightX<=world.width-25&&!world.pathIsBlocked(state,rightX);
+    const canStandLeft=leftX>=25;
+    const canStandRight=rightX<=world.width-25;
     let standX;
     if(canStandLeft&&canStandRight) {
       standX=Math.abs(state.x-leftX)<Math.abs(state.x-rightX)?leftX:rightX;
     } else if(canStandLeft) {
       standX=leftX;
-    } else if(canStandRight) {
-      standX=rightX;
     } else {
-      this.goal={type:"showcase",elapsed:0,duration:2.4};
-      this.remember("reflection","I could not find a safe route to the open building site, so I will try another spot later.",time);
-      return;
+      standX=rightX;
     }
     standX=clamp(standX,25,world.width-25);
     world.reserveBuild(agent.id,anchor,blueprint.cells);
@@ -263,19 +259,18 @@ export class DesktopCreativeMind {
       return;
     }
 
-    if(Math.abs(state.x-goal.standX)>28) {
-      const minX=Math.min(state.x,goal.standX)-state.width*0.5;
-      const maxX=Math.max(state.x,goal.standX)+state.width*0.5;
-      const bodyTop=state.y-state.height;
-      const bodyBottom=state.y-3;
-      const blocked=world.getSolids().some(solid=>
-        solid.right>minX&&solid.left<maxX&&
-        bodyBottom>solid.top+0.5&&bodyTop<solid.bottom-0.5
-      );
-      this.moveToward(state,goal.standX,blocked?"JUMPING TO BUILD SITE":"CHOOSING A BUILD SITE");
-      if(blocked&&state.grounded&&state.jumpCooldown<=0) state.jumpRequested=true;
-      return;
+    if(Math.abs(state.x-goal.standX)>28&&!goal.remoteBuild) {
+      const blocked=world.pathIsBlocked(state,goal.standX);
+      if(blocked) {
+        // Creative placement can reach a clear block position without walking through a finished structure.
+        goal.remoteBuild=true;
+        state.moveDir=0;
+      } else {
+        this.moveToward(state,goal.standX,"CHOOSING A BUILD SITE");
+        return;
+      }
     }
+    if(goal.remoteBuild) state.moveDir=0;
 
     state.moveDir=0;
     state.gesture="build";
