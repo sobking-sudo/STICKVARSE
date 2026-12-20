@@ -40,6 +40,7 @@ export class DesktopBuildWorld {
     this.columns=1;
     this.blocks=new Map();
     this.buildHistory=[];
+    this.buildReservations=new Map();
     this.revision=0;
     this.creativeUnlocked=false;
     this.carrierId=null;
@@ -262,19 +263,37 @@ export class DesktopBuildWorld {
     return {name:"WOODEN HOUSE",cells};
   }
 
-  findAnchor(centerX,blueprint) {
+  isReserved(x,y,owner=null) {
+    const key=keyOf(x,y);
+    for(const [reservedOwner,cells] of this.buildReservations) {
+      if(reservedOwner!==owner&&cells.has(key)) return true;
+    }
+    return false;
+  }
+
+  reserveBuild(owner,anchor,blueprint) {
+    const cells=new Set(blueprint.map(cell=>keyOf(anchor+cell.x,cell.y)));
+    this.buildReservations.set(owner,cells);
+  }
+
+  releaseBuild(owner) {
+    this.buildReservations.delete(owner);
+  }
+
+  findAnchor(centerX,blueprint,owner=null) {
     const width=Math.max(...blueprint.map(c=>c.x))+1;
     const preferred=clamp(this.screenToGridX(centerX)-Math.floor(width/2),0,this.columns-width);
-    const offsets=[0,-3,3,-6,6,-9,9,-12,12,-16,16,-20,20];
+    const offsets=[0,-3,3,-6,6,-9,9,-12,12,-16,16,-20,20,-24,24];
+    const fitsAt=anchor=>blueprint.every(cell=>
+      !this.hasBlock(anchor+cell.x,cell.y)&&
+      !this.isReserved(anchor+cell.x,cell.y,owner)
+    );
     for(const offset of offsets) {
       const anchor=clamp(preferred+offset,0,Math.max(0,this.columns-width));
-      const fits=blueprint.every(cell=>
-        !this.hasBlock(anchor+cell.x,cell.y)
-      );
-      if(fits) return anchor;
+      if(fitsAt(anchor)) return anchor;
     }
     for(let anchor=0;anchor<=this.columns-width;anchor++) {
-      if(blueprint.every(cell=>!this.hasBlock(anchor+cell.x,cell.y))) return anchor;
+      if(fitsAt(anchor)) return anchor;
     }
     return null;
   }
