@@ -1,4 +1,4 @@
-import{CHARACTERS}from"./data/characters.js";import{World}from"./core/World.js";import{StickFigure}from"./entities/StickFigure.js";import{Renderer}from"./render/Renderer.js";import{Controls}from"./input/Controls.js";
+import "./ui/Desktop.js";import{CHARACTERS}from"./data/characters.js";import{World}from"./core/World.js";import{StickFigure}from"./entities/StickFigure.js";import{Renderer}from"./render/Renderer.js";import{Controls}from"./input/Controls.js";
 const canvas=document.querySelector("#stage"),listElement=document.querySelector("#agentList"),mindElement=document.querySelector("#mindContent"),logElement=document.querySelector("#eventLog"),selectedName=document.querySelector("#selectedName"),pauseButton=document.querySelector("#pauseButton"),simStatus=document.querySelector("#simStatus");
 const world=new World(),agents=CHARACTERS.map((definition,index)=>new StickFigure(definition,index,world));world.agents=agents;const renderer=new Renderer(canvas,world);let selected=agents[0],paused=false,previousTime=0,uiTimer=0;
 function selectAgent(agent){selected=agent;renderRoster();renderMind();}
