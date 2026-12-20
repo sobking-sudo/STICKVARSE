@@ -85,6 +85,8 @@ export class DesktopBuildWorld {
     this.width=Math.max(1,width);
     this.height=Math.max(1,height);
     this.floorY=floorY;
+    // Fit more independent desktop creations on wide screens without making blocks tiny.
+    this.tile=clamp(Math.round(this.width/68),18,27);
     this.columns=Math.max(1,Math.floor((this.width-20)/this.tile));
   }
 
