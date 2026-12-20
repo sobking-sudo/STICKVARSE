@@ -479,6 +479,19 @@ export class DesktopCreativeMind {
       });
     }
 
+    const activeBuilder=actors.find(other=>other.id!==agent.id&&other.desktopMind?.goal?.type==="build"&&traits.sociability>0.3);
+    if(activeBuilder) {
+      candidates.push({
+        type:"socialize",
+        desktopAction:"visit",
+        title:"Study "+activeBuilder.name+"'s work in progress",
+        reason:"Watching a friend build may teach me a technique I can adapt in my own design.",
+        baseScore:0.48+traits.curiosity*0.12,
+        targetId:activeBuilder.id,
+        targetX:activeBuilder.x
+      });
+    }
+
     const otherBuilds=(world.buildHistory||[]).filter(item=>item.owner!==agent.id);
     const latestOtherBuild=otherBuilds.slice().reverse().find(build=>
       actors.some(actor=>actor.id===build.owner)
