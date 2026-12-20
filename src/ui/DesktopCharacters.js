@@ -101,6 +101,8 @@ export class DesktopCharacters {
     });
 
     document.querySelectorAll(".desktop-icon").forEach((icon,index)=>{
+      // Minecraft is a pickup object, not a platform characters can stand on.
+      if(icon.id==="minecraftArtifact") return;
       const rect=this.localRect(icon);
       if(rect.width>30&&rect.bottom>0&&rect.top<this.height-46) {
         platforms.push({
