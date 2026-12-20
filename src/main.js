@@ -98,6 +98,16 @@ function renderMind() {
       ).join("")
     : '<div class="empty-state">The learning system is collecting its first outcomes.</div>';
 
+  const understanding = selected.brain.lastUnderstanding;
+  const noticed = understanding?.noticed?.[0] || selected.brain.worldModel?.lastNoticed;
+  const understandingPanel = '<div class="desktop-mind-panel"><div class="section-label">WORLD UNDERSTANDING</div>' +
+    (noticed ? '<div class="memory-item"><strong>' + noticed.kind.toUpperCase() + '</strong> · ' + noticed.meaning +
+      '<br><span class="muted">Observed: ' + noticed.actorName + ' · confidence ' + Math.round((noticed.confidence||0)*100) + '%</span></div>'
+      : '<div class="empty-state">I am watching for meaningful events and learning what causes them.</div>') +
+    (understanding?.predictions?.length ? understanding.predictions.slice(0,2).map(item =>
+      '<div class="memory-item">PREDICTION · ' + item.text + '</div>').join("") : "") +
+    '</div>';
+
   const desktopMemories = desktopMind?.memories?.length
     ? desktopMind.memories.slice(-3).map(item =>
         '<div class="memory-item">' + item.detail + '</div>'
@@ -127,6 +137,9 @@ function renderMind() {
     meter("Belonging", state.emotions.belonging) +
     meter("Confidence", state.emotions.confidence) +
     meter("Calm", state.emotions.calm) +
+    meter("Surprise", state.emotions.surprise||0) +
+    meter("Fear / alertness", state.emotions.fear||0) +
+    meter("Affection", state.emotions.affection||0) +
     meter("Frustration", state.emotions.frustration) +
     meter("Energy", selected.energy) +
     '</div></div><div><div class="section-label">DOMINANT PERSONALITY TRAITS</div>' +
@@ -137,7 +150,7 @@ function renderMind() {
     '<div class="memory-list">' + relationships +
     '</div></div><div><div class="section-label">LEARNED PREFERENCES</div>' +
     '<div class="trait-chips">' + learning +
-    '</div></div>' + creativePanel;
+    '</div></div>' + understandingPanel + creativePanel;
 }
 
 function renderLog() {
