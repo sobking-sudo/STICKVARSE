@@ -1,0 +1,2 @@
+# STICKVARSE
+AI Stickman Universe
