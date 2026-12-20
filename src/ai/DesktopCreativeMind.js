@@ -344,6 +344,7 @@ export class DesktopCreativeMind {
     const gy=goal.baseY+cell.y;
     const blockX=world.gridCenterX(gx);
     const blockY=world.gridCenterY(gy);
+    state.lookAt={x:blockX,y:blockY};
     state.buildTarget={x:blockX,y:blockY,type:cell.type,progress:goal.progress/0.34};
 
     goal.progress+=dt;
@@ -603,6 +604,7 @@ export class DesktopCreativeMind {
       }
       state.moveDir=0;
       state.facing=friend.x>=state.x?1:-1;
+      state.lookAt={x:friend.x,y:friend.y-34};
       state.gesture="wave";
       state.label="NICE BUILD!";
     }
