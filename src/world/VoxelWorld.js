@@ -165,6 +165,7 @@ export class VoxelWorld {
         }
         if (y > 0 &&
             !this.hasBlock(x, y - 1) &&
+            !planned.has(keyOf(x, y - 1)) &&
             !planned.has(keyOf(x - 1, y)) &&
             !planned.has(keyOf(x + 1, y))) {
           valid = false;
