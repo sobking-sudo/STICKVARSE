@@ -9,18 +9,18 @@ export class DesktopPhysics {
     this.maxSubsteps = 10;
   }
 
-  update(actors, platforms, frameDt) {
+  update(actors, platforms, frameDt, solids = []) {
     this.accumulator += clamp(frameDt, 0, 0.05);
     let steps = 0;
     while (this.accumulator >= this.fixedStep && steps < this.maxSubsteps) {
-      this.step(actors, platforms, this.fixedStep);
+      this.step(actors, platforms, this.fixedStep, solids);
       this.accumulator -= this.fixedStep;
       steps += 1;
     }
     if (steps === this.maxSubsteps) this.accumulator = 0;
   }
 
-  step(actors, platforms, dt) {
+  step(actors, platforms, dt, solids = []) {
     const bounds = this.root.getBoundingClientRect();
     const width = Math.max(1, bounds.width);
     const height = Math.max(1, bounds.height);
@@ -52,7 +52,38 @@ export class DesktopPhysics {
 
       actor.jumpCooldown = Math.max(0, actor.jumpCooldown - dt);
       const oldY = actor.y;
+      const previousX = actor.x;
       actor.x += actor.vx * dt;
+
+      // Solid voxel blocks stop horizontal movement instead of letting characters pass through them.
+      if (solids.length) {
+        const bodyTop = actor.y - actor.height;
+        const bodyBottom = actor.y;
+        for (const solid of solids) {
+          const verticalOverlap = bodyBottom > solid.top + 0.5 &&
+            bodyTop < solid.bottom - 0.5;
+          if (!verticalOverlap) continue;
+
+          const charLeft = actor.x - halfWidth;
+          const charRight = actor.x + halfWidth;
+          const overlapsX = charRight > solid.left && charLeft < solid.right;
+          if (!overlapsX) continue;
+
+          if (actor.vx > 0 && previousX + halfWidth <= solid.left + 1) {
+            actor.x = solid.left - halfWidth;
+            actor.vx = 0;
+          } else if (actor.vx < 0 && previousX - halfWidth >= solid.right - 1) {
+            actor.x = solid.right + halfWidth;
+            actor.vx = 0;
+          } else if (previousX < (solid.left + solid.right) * 0.5) {
+            actor.x = solid.left - halfWidth;
+            actor.vx = Math.min(0, actor.vx);
+          } else {
+            actor.x = solid.right + halfWidth;
+            actor.vx = Math.max(0, actor.vx);
+          }
+        }
+      }
 
       if (actor.x < halfWidth + 4) {
         actor.x = halfWidth + 4;
@@ -108,6 +139,8 @@ export class DesktopPhysics {
       actor.landPulse = Math.max(0, (actor.landPulse || 0) - dt * 3.8);
       actor.dust = Math.max(0, (actor.dust || 0) - dt * 2.8);
       actor.gestureTime = Math.max(0, (actor.gestureTime || 0) - dt);
+      actor.combatFlash = Math.max(0, (actor.combatFlash || 0) - dt);
+      actor.sparLockedUntil = Math.max(0, (actor.sparLockedUntil || 0) - dt);
 
       if (actor.y > height + 90) {
         actor.y = height - 46;
@@ -133,8 +166,8 @@ export class DesktopPhysics {
           a.vx -= direction * 18;
           b.vx += direction * 18;
           if (a.grounded && b.grounded) {
-            a.gesture = "bump";
-            b.gesture = "bump";
+            if (a.gesture !== "strike" && a.gesture !== "dodge") a.gesture = "bump";
+            if (b.gesture !== "strike" && b.gesture !== "dodge") b.gesture = "bump";
             a.gestureTime = 0.18;
             b.gestureTime = 0.18;
           }
