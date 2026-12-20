@@ -9,11 +9,11 @@ import { Planner } from "./Planner.js";
 export class Brain {
   constructor(agent) {
     this.agent = agent;
-    this.memory = new Memory();
+    this.memory = new Memory(agent.id);
     this.emotions = new Emotions();
-    this.relationships = new Relationships();
+    this.relationships = new Relationships(agent.id);
     this.perception = new Perception();
-    this.learning = new Learning();
+    this.learning = new Learning(agent.id);
     this.goals = new GoalSystem();
     this.planner = new Planner();
     this.activeGoal = null;
