@@ -29,6 +29,15 @@ export class GoalSystem {
         { targetId: other.id });
     }
 
+    const event=agent.brain.lastUnderstanding?.noticed?.[0]||agent.brain.worldModel?.lastNoticed;
+    if(event&&world.time-(event.time||0)<9) {
+      const witness=event.actorId?world.agents.find(item=>item.id===event.actorId):null;
+      add("respond","Understand what happened",
+        event.meaning||"I noticed something important and want to understand it.",
+        .46+event.intensity*.34+traits.curiosity*.12,
+        {eventId:event.time+":"+event.kind,targetId:witness?.id||null,targetX:witness?.x});
+    }
+
     const unknown = perception.landmarks.find(item => !memory.hasVisited(item.id));
     if (unknown) {
       add("investigate", "Investigate " + unknown.name,
