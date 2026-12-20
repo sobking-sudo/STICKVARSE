@@ -65,7 +65,7 @@ function renderMind() {
   const brain = selected.brain;
   const state = brain.cognitiveState;
   const goal = state.goal;
-  const voxel = selected.voxelMind?.summary;
+  const desktopMind = selected.desktopMind?.summary;
 
   selectedName.textContent = selected.definition.name + "'s mind";
 
@@ -98,24 +98,19 @@ function renderMind() {
       ).join("")
     : '<div class="empty-state">The learning system is collecting its first outcomes.</div>';
 
-  const voxelInventory = voxel
-    ? Object.entries(voxel.inventory)
-        .filter(([, amount]) => amount > 0)
-        .map(([type, amount]) => type + ' ×' + amount)
-        .join(" · ") || "Empty"
-    : "Preparing the voxel inventory";
-
-  const voxelMemories = voxel?.memories?.length
-    ? voxel.memories.slice(-3).map(item =>
+  const desktopMemories = desktopMind?.memories?.length
+    ? desktopMind.memories.slice(-3).map(item =>
         '<div class="memory-item">' + item.detail + '</div>'
       ).join("")
-    : '<div class="empty-state">Voxel memories will appear after the first action.</div>';
+    : '<div class="empty-state">The desktop mind is observing the Windows environment.</div>';
 
-  const voxelPanel = '<div class="voxel-mind-panel">' +
-    '<div class="section-label">VOXEL AUTONOMY · ' +
-    (voxel ? voxel.goal.toUpperCase() : "INITIALIZING") + '</div>' +
-    '<div class="voxel-inventory-line">' + voxelInventory + '</div>' +
-    '<div class="memory-list">' + voxelMemories + '</div></div>';
+  const creativePanel = '<div class="voxel-mind-panel">' +
+    '<div class="section-label">DESKTOP CREATIVE MIND · ' +
+    (desktopMind ? desktopMind.goal.toUpperCase() : "INITIALIZING") + '</div>' +
+    '<div class="voxel-inventory-line">' +
+    (desktopMind?.creativeMode ? "CREATIVE MODE · UNLIMITED DESKTOP BLOCKS" : "LOOKING FOR THE MINECRAFT ICON") +
+    (desktopMind ? " · BUILDS COMPLETED: " + desktopMind.buildsCompleted : "") +
+    '</div><div class="memory-list">' + desktopMemories + '</div></div>';
 
   mindElement.innerHTML =
     '<div class="mind-summary"><strong>' +
@@ -138,7 +133,7 @@ function renderMind() {
     '<div class="memory-list">' + relationships +
     '</div></div><div><div class="section-label">LEARNED PREFERENCES</div>' +
     '<div class="trait-chips">' + learning +
-    '</div></div>' + voxelPanel;
+    '</div></div>' + creativePanel;
 }
 
 function renderLog() {
