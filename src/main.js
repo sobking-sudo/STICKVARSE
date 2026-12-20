@@ -108,6 +108,17 @@ function renderMind() {
       '<div class="memory-item">PREDICTION · ' + item.text + '</div>').join("") : "") +
     '</div>';
 
+  const perception=state.perception;
+  const senses=perception?.sensorySummary;
+  const perceptionPanel='<div class="desktop-mind-panel"><div class="section-label">SENSORY PERCEPTION · AWARENESS '+Math.round((perception?.awareness||0)*100)+'%</div>'+
+    (senses?'<div class="memory-item">VISIBLE CHARACTERS · '+senses.visibleCharacters+' / '+senses.nearbyCharacters+
+      '<br>VISIBLE LANDMARKS · '+senses.visibleLandmarks+
+      '<br>AUDIBLE EVENTS · '+senses.audibleEvents+
+      '<br>APPROACHING · '+senses.approachingCharacters+
+      '<br>ATTENTION · '+senses.focusKind+(senses.focusId?' · '+senses.focusId:'')+'</div>'
+      :'<div class="empty-state">Building a sensory picture of the world.</div>')+
+    '</div>';
+
   const desktopMemories = desktopMind?.memories?.length
     ? desktopMind.memories.slice(-3).map(item =>
         '<div class="memory-item">' + item.detail + '</div>'
@@ -150,7 +161,7 @@ function renderMind() {
     '<div class="memory-list">' + relationships +
     '</div></div><div><div class="section-label">LEARNED PREFERENCES</div>' +
     '<div class="trait-chips">' + learning +
-    '</div></div>' + understandingPanel + creativePanel;
+    '</div></div>' + perceptionPanel + understandingPanel + creativePanel;
 }
 
 function renderLog() {
