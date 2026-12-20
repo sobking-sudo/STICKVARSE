@@ -1,0 +1,21 @@
+import{Memory}from"./Memory.js";import{Emotions}from"./Emotions.js";import{Relationships}from"./Relationships.js";import{Perception}from"./Perception.js";import{Learning}from"./Learning.js";import{GoalSystem}from"./GoalSystem.js";import{Planner}from"./Planner.js";
+export class Brain{
+constructor(agent){this.agent=agent;this.memory=new Memory();this.emotions=new Emotions();this.relationships=new Relationships();this.perception=new Perception();this.learning=new Learning();this.goals=new GoalSystem();this.planner=new Planner();this.activeGoal=null;this.lastIntent={mode:"think",targetX:agent.x,text:"I am observing the world."};this.userCommand=null;}
+issueUserCommand(x,worldTime){this.userCommand={x,expires:worldTime+5};this.memory.remember("instruction","A human asked me to move to a chosen place",worldTime);this.agent.world?.emit("instruction",this.agent.definition.name+" received a temporary movement instruction.");}
+finishGoal(world,result){const goal=this.activeGoal;if(!goal)return;this.learning.reinforce(goal.type,result.success?.78:.22);this.memory.remember("outcome",(result.success?"Completed: ":"Ended: ")+goal.title,world.time);
+if(goal.type==="investigate"&&goal.landmarkId&&result.success)this.memory.markVisited(goal.landmarkId,world.time);
+if((goal.type==="socialize"||goal.type==="challenge")&&result.targetAgent&&result.success){const style=goal.type==="challenge"?"challenge":"friendly";this.relationships.interact(result.targetAgent.id,style,goal.type==="challenge"?.06:.1);result.targetAgent.brain.relationships.interact(this.agent.id,style,.055);this.memory.remember("relationship","Spent time with "+result.targetAgent.definition.name,world.time);result.targetAgent.brain.memory.remember("relationship","Spent time with "+this.agent.definition.name,world.time);}
+if(goal.type==="create"&&result.success)this.memory.facts.set("idea:"+world.time.toFixed(1),"A workbench experiment");
+world.emit("decision",this.agent.definition.name+" "+(result.success?"completed":"changed")+" the goal: "+goal.title+".");this.activeGoal=null;}
+update(world,dt){const agent=this.agent;const observation=this.perception.sample(agent,world);
+for(const n of observation.neighbors){if(this.memory.markAgentSeen(n.agent.id,n.agent.definition.name,world.time))this.relationships.meet(n.agent.id);}
+for(const item of observation.landmarks)this.memory.markLandmarkSeen(item,world.time);
+this.emotions.update(agent,observation,dt);
+if(this.userCommand&&world.time<this.userCommand.expires){if(Math.abs(agent.x-this.userCommand.x)>35){this.lastIntent={mode:"move",targetX:this.userCommand.x,text:"I am following your temporary instruction."};return this.lastIntent;}this.userCommand=null;this.memory.remember("instruction","Reached the requested location",world.time);}
+else if(this.userCommand)this.userCommand=null;
+if(this.activeGoal){const result=this.planner.step(agent,this.activeGoal,world,dt);this.lastIntent=result;if(result.done)this.finishGoal(world,result);return this.lastIntent;}
+this.activeGoal=this.goals.choose(agent,observation,this.emotions,this.memory,this.learning,world);
+this.memory.remember("goal","Chose goal: "+this.activeGoal.title,world.time);
+this.lastIntent=this.planner.step(agent,this.activeGoal,world,dt);return this.lastIntent;}
+get cognitiveState(){return{mood:this.emotions.mood,emotions:this.emotions,goal:this.activeGoal,memories:this.memory.recall(5),relationships:this.relationships.strongestLinks(3),learning:this.learning.summary()};}
+}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d18">
+  <title>STICKVERSE — Living Minds</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark"><span></span><span></span><span></span></div>
+        <div><div class="eyebrow">AUTONOMOUS CHARACTER SIMULATION</div><h1>STICKVERSE <span>/ LIVING MINDS</span></h1></div>
+      </div>
+      <div class="top-actions">
+        <div class="status"><i class="status-dot"></i><span id="simStatus">SIMULATION RUNNING</span></div>
+        <button id="pauseButton" class="control-button">Pause</button>
+      </div>
+    </header>
+
+    <section class="stage-wrap">
+      <div class="stage-heading">
+        <div><div class="eyebrow">THE SHARED WORLD</div><h2>Every character has a mind of its own.</h2></div>
+        <div class="stage-hint"><span class="hint-key">CLICK</span> select a character <span class="hint-divider">·</span> <span class="hint-key">CLICK EMPTY SPACE</span> give a temporary instruction</div>
+      </div>
+      <div class="canvas-frame">
+        <canvas id="stage" aria-label="Animated stick figure world"></canvas>
+        <div class="canvas-corner canvas-corner-left">WORLD 01 <b>●</b> LIVE</div>
+        <div class="canvas-corner canvas-corner-right">LOCAL COGNITIVE ENGINE</div>
+      </div>
+    </section>
+
+    <section class="dashboard">
+      <aside class="panel roster-panel">
+        <div class="panel-heading"><div><div class="eyebrow">THE CAST</div><h3>Characters</h3></div><span class="count-pill">06</span></div>
+        <div id="agentList" class="agent-list"></div>
+      </aside>
+      <section class="panel mind-panel">
+        <div class="panel-heading"><div><div class="eyebrow">COGNITIVE INSPECTOR</div><h3 id="selectedName">Selected mind</h3></div><span class="mind-badge"><i></i> AUTONOMOUS</span></div>
+        <div id="mindContent" class="mind-content"></div>
+      </section>
+      <aside class="panel log-panel">
+        <div class="panel-heading"><div><div class="eyebrow">WORLD MEMORY</div><h3>Recent events</h3></div><span class="live-label">LIVE</span></div>
+        <div id="eventLog" class="event-log"></div>
+      </aside>
+    </section>
+    <footer class="footer"><span>STICKVERSE COGNITIVE ENGINE <b>0.1.0</b></span><span>DECISIONS · MEMORY · PERSONALITY · LEARNING</span></footer>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
