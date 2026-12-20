@@ -17,7 +17,7 @@ export class DecisionEngine {
       const learnedPreference = learning.bias(candidate.type);
       const repetitionPenalty = memory.repetitionPenalty(candidate.type, world.time);
       const distancePenalty = this.distancePenalty(candidate, agent);
-      const energyPenalty = candidate.type === "explore" || candidate.type === "challenge"
+      const energyPenalty = ["explore","challenge","remodel"].includes(candidate.type)
         ? (1 - agent.energy) * 0.22
         : 0;
       const forecast = this.forecast(candidate, agent, context);
@@ -86,6 +86,7 @@ export class DecisionEngine {
       create: (traits.creativity + traits.inventiveness) / 2,
       guard: traits.protectiveness,
       challenge: traits.competitiveness,
+      remodel: traits.creativity * 0.45 + traits.inventiveness * 0.35 + traits.independence * 0.2,
       explore: traits.curiosity * 0.7 + traits.independence * 0.3
     };
     return clamp(map[goal.type] ?? 0.35);
@@ -99,6 +100,7 @@ export class DecisionEngine {
       create: emotions.curiosity * 0.55 + emotions.confidence * 0.45,
       guard: emotions.belonging * 0.7 + emotions.calm * 0.3,
       challenge: emotions.confidence * 0.65 + (1 - emotions.frustration) * 0.35,
+      remodel: emotions.curiosity * 0.5 + emotions.confidence * 0.35 + emotions.calm * 0.15,
       explore: emotions.curiosity * 0.65 + (1 - emotions.joy) * 0.35
     };
     return clamp(map[goal.type] ?? 0.35);
