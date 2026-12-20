@@ -168,11 +168,11 @@ export class MinecraftWorldView{
  }
  updatePlayer(dt){
   const p=this.player,dx=p.tx-p.x,dy=p.ty-p.y,d=Math.hypot(dx,dy);if(d>.06){const step=Math.min(d,3.8*dt);p.x+=dx/d*step;p.y+=dy/d*step;p.face=dx>=0?1:-1;p.walk+=dt*10;}else{p.x=p.tx;p.y=p.ty;}
-  this.camera.x=lerp(this.camera.x,p.x,.018);this.camera.y=lerp(this.camera.y,p.y,.018);
+  if(!this.cinematic){this.camera.x=lerp(this.camera.x,p.x,.018);this.camera.y=lerp(this.camera.y,p.y,.018);}
  }
  render(){
   const c=this.ctx;c.clearRect(0,0,this.viewW,this.viewH);this.drawSky();this.drawTerrain();
-  this.drawPortal();for(const a of this.actors)this.drawActor(a,a.agent.id===this.agents[0]?.id);this.drawPlayer();this.drawCinematicCaption();
+  if(this.cinematic)this.drawPortal();for(const a of this.actors)this.drawActor(a,a.agent.id===this.agents[0]?.id);this.drawPlayer();this.drawCinematicCaption();
   if(this.pointer.active){const t=this.unproject(this.pointer.x,this.pointer.y);if(this.inside(t.x,t.y)){const p=this.project(t.x,t.y,(this.heights[t.y][t.x]||0)+.1),w=this.tileW*this.camera.zoom*.5,h=this.tileH*this.camera.zoom*.5;c.beginPath();c.moveTo(p.x,p.y-h);c.lineTo(p.x+w,p.y);c.lineTo(p.x,p.y+h);c.lineTo(p.x-w,p.y);c.closePath();c.strokeStyle="#fff";c.lineWidth=2;c.stroke();}}
   const g=c.createLinearGradient(0,0,0,this.viewH);g.addColorStop(0,"rgba(12,35,55,.10)");g.addColorStop(1,"rgba(12,35,55,.02)");c.fillStyle=g;c.fillRect(0,0,this.viewW,this.viewH);
   c.fillStyle="rgba(17,35,47,.65)";c.fillRect(12,12,160,25);c.fillStyle="#eaf7ff";c.font="bold 10px Segoe UI";c.fillText("STICKVERSE · OVERWORLD",22,28);
