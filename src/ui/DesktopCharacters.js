@@ -512,6 +512,20 @@ export class DesktopCharacters {
     const color=agent.definition.color;
     const lineWidth=king?4.8:3.8;
     const gesture=state.gesture||"idle";
+    const firstPoseFrame=state._poseTime==null;
+    const poseDelta=firstPoseFrame?0:clamp(state.animationTime-state._poseTime,0,0.08);
+    state._poseTime=state.animationTime;
+    const poseBlend=firstPoseFrame?1:1-Math.exp(-poseDelta*18);
+    state._posePoints||={};
+    const blendPosePoint=(key,target)=>{
+      const previous=state._posePoints[key];
+      const point=!previous?{x:target.x,y:target.y}:{
+        x:previous.x+(target.x-previous.x)*poseBlend,
+        y:previous.y+(target.y-previous.y)*poseBlend
+      };
+      state._posePoints[key]=point;
+      return point;
+    };
     const emotions=agent.brain?.emotions;
     const anticipation=emotions?.anticipation||0;
     const impact=clamp(state.landPulse||0,0,1);
@@ -665,6 +679,11 @@ export class DesktopCharacters {
       rightHand={x:13-swing,y:-16+Math.abs(stride)*0.16-armBounce};
     }
 
+    // Blend joint targets across gestures so actions do not snap between poses.
+    leftElbow=blendPosePoint("leftElbow",leftElbow);
+    rightElbow=blendPosePoint("rightElbow",rightElbow);
+    leftHand=blendPosePoint("leftHand",leftHand);
+    rightHand=blendPosePoint("rightHand",rightHand);
     this.drawSegment(ctx,leftShoulder,leftElbow,lineWidth*0.9);
     this.drawSegment(ctx,leftElbow,leftHand,lineWidth*0.82);
     this.drawSegment(ctx,rightShoulder,rightElbow,lineWidth*0.9);
@@ -723,6 +742,10 @@ export class DesktopCharacters {
       rightFoot={x:7-stride,y:-1-rightLift};
     }
 
+    leftKnee=blendPosePoint("leftKnee",leftKnee);
+    rightKnee=blendPosePoint("rightKnee",rightKnee);
+    leftFoot=blendPosePoint("leftFoot",leftFoot);
+    rightFoot=blendPosePoint("rightFoot",rightFoot);
     this.drawSegment(ctx,leftHip,leftKnee,lineWidth);
     this.drawSegment(ctx,leftKnee,leftFoot,lineWidth*0.93);
     this.drawSegment(ctx,rightHip,rightKnee,lineWidth);
