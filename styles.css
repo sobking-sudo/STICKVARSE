@@ -36,3 +36,9 @@
   transform:translateY(18px) scale(.35) rotate(-16deg);
   pointer-events:none;
 }
+
+/* The film-like pointer is rendered in the transparent desktop overlay. */
+#desktop,
+#desktop *{
+  cursor:none !important;
+}
