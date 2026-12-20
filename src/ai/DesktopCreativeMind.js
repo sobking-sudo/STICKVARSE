@@ -72,6 +72,13 @@ export class DesktopCreativeMind {
   }
 
   reachMinecraftIcon(agent,state,world,layout,storyWorld) {
+    if(agent.id!=="second-coming") {
+      state.moveDir=0;
+      state.gesture="inspect";
+      state.label="WATCHING THE DISCOVERY";
+      return;
+    }
+
     const icon=world.getMinecraftIconBounds();
     if(!icon||!layout.appWindow) {
       state.moveDir=0;
