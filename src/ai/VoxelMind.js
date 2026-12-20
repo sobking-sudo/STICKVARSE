@@ -209,7 +209,8 @@ export class VoxelMind {
     } else if (goal.type === "explore") {
       if (goal.targetX == null) {
         const direction = Math.random() < 0.5 ? -1 : 1;
-        goal.targetX = clamp(state.x + direction * (100 + Math.random() * 180), 35, voxelWorld.width || 5000);
+        goal.targetX = clamp(state.x + direction * (100 + Math.random() * 180),
+          voxelWorld.leftBound || 35, voxelWorld.rightBound || 5000);
       }
       state.targetX = goal.targetX;
       state.moveDir = Math.abs(state.targetX - state.x) < 10 ? 0 : Math.sign(state.targetX - state.x);
@@ -271,7 +272,7 @@ export class VoxelMind {
     const goal = this.goal;
     if (!goal.blueprint) {
       const traits = this.agent.definition.traits;
-      const kind = traits.creativity + traits.inventiveness > 1.55 ? "arch" : "wall";
+      const kind = traits.creativity + traits.inventiveness > 1.55 && countItems(this.inventory) >= 7 ? "arch" : "wall";
       goal.blueprint = voxelWorld.makeBlueprint(kind);
       goal.structure = kind === "arch" ? "ARCH" : "WALL";
       goal.anchor = voxelWorld.findBuildAnchor(state.x, goal.blueprint);
