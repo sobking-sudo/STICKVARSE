@@ -129,6 +129,7 @@ export class Brain {
       mood: this.emotions.mood,
       emotions: this.emotions,
       understanding: this.lastUnderstanding,
+      perception: this.lastObservation,
       goal: this.activeGoal,
       memories: this.memory.recall(5),
       relationships: this.relationships.strongestLinks(3),
