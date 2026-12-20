@@ -459,6 +459,23 @@ export class DesktopBuildWorld {
     return block;
   }
 
+  clearAll() {
+    const removed=this.blocks.size;
+    if(!removed) return 0;
+    this.blocks.clear();
+    this.buildReservations.clear();
+    this.revision++;
+    this.actionHistory.push({
+      kind:"clear-all",
+      owner:"mouse",
+      detail:"Cleared "+removed+" blocks",
+      time:Date.now()
+    });
+    this.actionHistory=this.actionHistory.slice(-80);
+    this.save();
+    return removed;
+  }
+
   getPlatforms() {
     const byRow=new Map();
     for(const block of this.blocks.values()) {
