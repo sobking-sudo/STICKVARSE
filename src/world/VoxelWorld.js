@@ -275,6 +275,21 @@ export class VoxelWorld {
     return solids;
   }
 
+
+  hasObstacleOnPath(actor, targetX) {
+    const from = actor.x;
+    const minX = Math.min(from, targetX) - actor.width * 0.5;
+    const maxX = Math.max(from, targetX) + actor.width * 0.5;
+    const bodyTop = actor.y - actor.height;
+    const bodyBottom = actor.y;
+    return this.getSolids().some(solid => {
+      const crossesPath = solid.right > minX && solid.left < maxX;
+      const overlapsBody = bodyBottom > solid.top + 0.5 &&
+        bodyTop < solid.bottom - 0.5;
+      return crossesPath && overlapsBody;
+    });
+  }
+
   craft(inventory) {
     if ((inventory.wood || 0) >= 2) {
       inventory.wood -= 2;
