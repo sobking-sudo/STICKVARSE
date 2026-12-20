@@ -112,7 +112,9 @@ function renderMind() {
     (desktopMind ? " · BUILT: " + desktopMind.buildsCompleted +
       " · REMODELED: " + desktopMind.demolitionsCompleted +
       " · MOUSE MEETS: " + desktopMind.mouseInteractions : "") +
-    '</div><div class="memory-list">' + desktopMemories + '</div></div>';
+    '</div>' +
+    (desktopMind ? '<div class="desktop-creative-line">BRAIN · ' + desktopMind.mood + ' · CHOSE: ' + desktopMind.decision + '</div><div class="desktop-creative-line">WHY: ' + desktopMind.reason + '</div>' : "") +
+    '<div class="memory-list">' + desktopMemories + '</div></div>';
 
   mindElement.innerHTML =
     '<div class="mind-summary"><strong>' +
