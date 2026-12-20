@@ -1,16 +1,53 @@
+const storageAvailable = () => typeof localStorage !== "undefined";
+
 export class Memory {
-  constructor() {
+  constructor(agentId = "unknown") {
+    this.agentId = agentId;
+    this.storageKey = "stickverse.memory.v2." + agentId;
     this.episodes = [];
     this.seenAgents = new Set();
     this.seenLandmarks = new Set();
     this.visitedLandmarks = new Set();
     this.facts = new Map();
     this.limit = 160;
+    this.restore();
+  }
+
+  restore() {
+    if (!storageAvailable()) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.storageKey) || "null");
+      if (!saved || saved.version !== 2) return;
+      this.episodes = Array.isArray(saved.episodes) ? saved.episodes.slice(0, this.limit) : [];
+      this.seenAgents = new Set(saved.seenAgents || []);
+      this.seenLandmarks = new Set(saved.seenLandmarks || []);
+      this.visitedLandmarks = new Set(saved.visitedLandmarks || []);
+      this.facts = new Map(saved.facts || []);
+    } catch (error) {
+      console.warn("Could not restore memory for " + this.agentId, error);
+    }
+  }
+
+  persist() {
+    if (!storageAvailable()) return;
+    try {
+      localStorage.setItem(this.storageKey, JSON.stringify({
+        version: 2,
+        episodes: this.episodes,
+        seenAgents: [...this.seenAgents],
+        seenLandmarks: [...this.seenLandmarks],
+        visitedLandmarks: [...this.visitedLandmarks],
+        facts: [...this.facts.entries()]
+      }));
+    } catch (error) {
+      console.warn("Could not save memory for " + this.agentId, error);
+    }
   }
 
   remember(type, detail, time = 0) {
     this.episodes.unshift({ type, detail, time });
     if (this.episodes.length > this.limit) this.episodes.length = this.limit;
+    this.persist();
   }
 
   markAgentSeen(id, name, time) {
@@ -23,8 +60,8 @@ export class Memory {
   markLandmarkSeen(item, time) {
     if (this.seenLandmarks.has(item.id)) return false;
     this.seenLandmarks.add(item.id);
-    this.remember("discovery", "Discovered " + item.name, time);
     this.facts.set("landmark:" + item.id, item.kind);
+    this.remember("discovery", "Discovered " + item.name, time);
     return true;
   }
 
@@ -34,32 +71,17 @@ export class Memory {
     this.remember("discovery", "Finished exploring " + id, time);
   }
 
-  hasVisited(id) {
-    return this.visitedLandmarks.has(id);
-  }
-
-  hasSeen(id) {
-    return this.seenLandmarks.has(id);
-  }
-
-  recentlyRepeated(type, now, windowSeconds = 14) {
-    return this.episodes.some(entry =>
-      entry.type === "goal" &&
-      entry.detail.startsWith("Chose " + type) &&
-      now - entry.time < windowSeconds
-    );
-  }
+  hasVisited(id) { return this.visitedLandmarks.has(id); }
+  hasSeen(id) { return this.seenLandmarks.has(id); }
 
   repetitionPenalty(type, now) {
     const recent = this.episodes.filter(entry =>
-      entry.type === "goal" &&
-      entry.detail.startsWith("Chose " + type) &&
+      entry.type === "goal" && entry.detail.startsWith("Chose " + type) &&
       now - entry.time < 24
     );
     if (!recent.length) return 0;
     const newest = Math.max(...recent.map(entry => entry.time));
-    const recency = Math.max(0, 1 - (now - newest) / 24);
-    return Math.min(0.20, 0.055 * recent.length + 0.08 * recency);
+    return Math.min(0.20, 0.055 * recent.length + 0.08 * Math.max(0, 1 - (now - newest) / 24));
   }
 
   relationshipExperience(agentId) {
@@ -68,11 +90,6 @@ export class Memory {
     ).length;
   }
 
-  count(type) {
-    return this.episodes.filter(entry => entry.type === type).length;
-  }
-
-  recall(limit = 6) {
-    return this.episodes.slice(0, limit);
-  }
+  count(type) { return this.episodes.filter(entry => entry.type === type).length; }
+  recall(limit = 6) { return this.episodes.slice(0, limit); }
 }
