@@ -108,8 +108,10 @@ function renderMind() {
     '<div class="section-label">DESKTOP CREATIVE MIND · ' +
     (desktopMind ? desktopMind.goal.toUpperCase() : "INITIALIZING") + '</div>' +
     '<div class="desktop-creative-line">' +
-    (desktopMind?.creativeMode ? "CREATIVE MODE · UNLIMITED DESKTOP BLOCKS" : "LOOKING FOR THE MINECRAFT ICON") +
-    (desktopMind ? " · BUILDS COMPLETED: " + desktopMind.buildsCompleted : "") +
+    (desktopMind?.creativeMode ? "CREATIVE MODE · DESKTOP BUILDING" : "LOOKING FOR THE MINECRAFT ICON") +
+    (desktopMind ? " · BUILT: " + desktopMind.buildsCompleted +
+      " · REMODELED: " + desktopMind.demolitionsCompleted +
+      " · MOUSE MEETS: " + desktopMind.mouseInteractions : "") +
     '</div><div class="memory-list">' + desktopMemories + '</div></div>';
 
   mindElement.innerHTML =
