@@ -346,6 +346,8 @@ export class DesktopCharacters {
   }
 
   handlePointer(event) {
+    // Minecraft has its own explicit tools; desktop clicks must not leak into this window.
+    if(event.target?.closest?.('[data-window="minecraft"]')) return;
     const point=this.updatePointer(event);
     const pointer=this.pointer;
     pointer.down=true;
