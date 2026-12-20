@@ -261,7 +261,8 @@ export class VoxelWorld {
 
   getSolids() {
     const solids = [];
-    for (const [key] of this.blocks.entries()) {
+    for (const [key, type] of this.blocks.entries()) {
+      if (type === "leaves") continue;
       const [gx, gy] = key.split(",").map(Number);
       solids.push({
         left: this.originX + gx * this.tile,
