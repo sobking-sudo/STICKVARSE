@@ -237,6 +237,11 @@ export class VoxelMind {
     state.targetX = standX;
     if (Math.abs(state.x - standX) > 7) {
       state.moveDir = Math.sign(standX - state.x);
+      if (state.grounded && state.jumpCooldown <= 0 &&
+          voxelWorld.hasObstacleOnPath(state, standX)) {
+        state.jumpRequested = true;
+        state.label = "JUMPING OVER BLOCKS";
+      }
       state.gesture = "walk";
       state.label = "COLLECT " + target.type.toUpperCase();
       return;
@@ -301,6 +306,11 @@ export class VoxelMind {
     state.targetX = standX;
     if (Math.abs(state.x - standX) > 8) {
       state.moveDir = Math.sign(standX - state.x);
+      if (state.grounded && state.jumpCooldown <= 0 &&
+          voxelWorld.hasObstacleOnPath(state, standX)) {
+        state.jumpRequested = true;
+        state.label = "JUMPING TO BUILD";
+      }
       state.gesture = "walk";
       state.label = "BUILDING " + goal.structure;
       return;
