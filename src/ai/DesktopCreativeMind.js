@@ -1,15 +1,22 @@
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+const distance=(a,b)=>Math.hypot((a.x||0)-(b.x||0),(a.y||0)-(b.y||0));
 
 export class DesktopCreativeMind {
   constructor(agent) {
     this.agent=agent;
-    this.storageKey="stickverse.desktop-mind.v4."+agent.id;
+    this.storageKey="stickverse.desktop-mind.v5."+agent.id;
     this.memories=[];
     this.buildsCompleted=0;
+    this.demolitionsCompleted=0;
+    this.mouseInteractions=0;
     this.observedBuilds=new Set();
     this.blockExperimentDone=false;
     this.goal=null;
-    this.thinkTimer=0.9+Math.random()*0.6;
+    this.thinkTimer=0.35+Math.random()*0.45;
+    this.mouseCooldown=0;
+    this.lastMouseActionSerial=0;
+    this.lastMouseClickSerial=0;
+    this.inspiration=[];
     this.load();
     agent.desktopMind=this;
   }
@@ -17,14 +24,20 @@ export class DesktopCreativeMind {
   load() {
     try {
       const saved=JSON.parse(localStorage.getItem(this.storageKey)||"null");
-      if(saved&&Array.isArray(saved.memories)) this.memories=saved.memories.slice(-50);
+      if(saved&&Array.isArray(saved.memories)) this.memories=saved.memories.slice(-70);
       if(saved&&Number.isFinite(saved.buildsCompleted)) this.buildsCompleted=saved.buildsCompleted;
+      if(saved&&Number.isFinite(saved.demolitionsCompleted)) this.demolitionsCompleted=saved.demolitionsCompleted;
+      if(saved&&Number.isFinite(saved.mouseInteractions)) this.mouseInteractions=saved.mouseInteractions;
       if(saved&&Array.isArray(saved.observedBuilds)) this.observedBuilds=new Set(saved.observedBuilds);
+      if(saved&&Array.isArray(saved.inspiration)) this.inspiration=saved.inspiration.slice(-12);
       this.blockExperimentDone=!!saved?.blockExperimentDone;
     } catch(error) {
       this.memories=[];
       this.buildsCompleted=0;
+      this.demolitionsCompleted=0;
+      this.mouseInteractions=0;
       this.observedBuilds=new Set();
+      this.inspiration=[];
       this.blockExperimentDone=false;
     }
   }
@@ -32,26 +45,34 @@ export class DesktopCreativeMind {
   save() {
     try {
       localStorage.setItem(this.storageKey,JSON.stringify({
-        memories:this.memories.slice(-50),
+        memories:this.memories.slice(-70),
         buildsCompleted:this.buildsCompleted,
-        observedBuilds:Array.from(this.observedBuilds).slice(-40),
+        demolitionsCompleted:this.demolitionsCompleted,
+        mouseInteractions:this.mouseInteractions,
+        observedBuilds:Array.from(this.observedBuilds).slice(-50),
+        inspiration:this.inspiration.slice(-12),
         blockExperimentDone:this.blockExperimentDone
       }));
     } catch(error) {
-      // The character still remembers actions for this session.
+      // In-memory behaviour remains available if browser storage is full.
     }
   }
 
   remember(kind,detail,time=0) {
+    if(this.memories.length&&this.memories[this.memories.length-1].detail===detail) return;
     this.memories.push({kind,detail,time:Number(time.toFixed(1))});
-    this.memories=this.memories.slice(-50);
+    this.memories=this.memories.slice(-70);
     this.save();
+  }
+
+  emit(storyWorld,kind,message) {
+    storyWorld?.emit(kind,message,this.agent.id);
   }
 
   moveToward(state,targetX,label) {
     state.targetX=targetX;
     const dx=targetX-state.x;
-    state.moveDir=Math.abs(dx)<11?0:Math.sign(dx);
+    state.moveDir=Math.abs(dx)<10?0:Math.sign(dx);
     if(state.moveDir) state.facing=state.moveDir;
     state.gesture=state.moveDir?"walk":"idle";
     state.label=label;
@@ -63,19 +84,70 @@ export class DesktopCreativeMind {
       this.observedBuilds.add(build.id);
       const builder=actors.find(actor=>actor.id===build.owner);
       const name=builder?.name||builder?.definition?.name||"another character";
+      this.inspiration.push({owner:build.owner,structure:build.structure});
+      this.inspiration=this.inspiration.slice(-12);
       this.remember(
         "inspiration",
-        "I noticed "+name+"'s "+build.structure.toLowerCase()+" and saved the idea for a future design.",
+        "I watched "+name+"'s "+build.structure.toLowerCase()+" and kept an idea to change or improve it later.",
         time
       );
     }
+  }
+
+  perceiveMouse(agent,state,world,time) {
+    const mouse=world.mouse;
+    if(!mouse?.visible) {
+      state.lookAt=null;
+      return false;
+    }
+
+    state.lookAt={x:mouse.x,y:mouse.y};
+    if(mouse.actionSerial&&mouse.actionSerial!==this.lastMouseActionSerial) {
+      this.lastMouseActionSerial=mouse.actionSerial;
+      this.mouseInteractions++;
+      const action=mouse.action||"changed something on the desktop";
+      this.remember("mouse","I saw the mouse "+action+". I should pay attention to what it changed.",time);
+      const range=distance({x:state.x,y:state.y-28},{x:mouse.actionX??mouse.x,y:mouse.actionY??mouse.y});
+      if(range<230&&this.goal?.type!=="build"&&this.goal?.type!=="demolish") {
+        state.gesture="surprised";
+        state.gestureTime=0.5;
+        state.label="THE MOUSE DID THAT!";
+      }
+    }
+
+    if(mouse.clickSerial&&mouse.clickSerial!==this.lastMouseClickSerial) {
+      this.lastMouseClickSerial=mouse.clickSerial;
+      const range=distance({x:state.x,y:state.y-28},{x:mouse.x,y:mouse.y});
+      if(range<180) {
+        state.gesture="mouse";
+        state.gestureTime=0.48;
+        state.label="I SEE YOU!";
+        this.remember("curiosity","The mouse clicked close to me. I wonder what it will do next.",time);
+      }
+    }
+
+    const range=distance({x:state.x,y:state.y-28},{x:mouse.x,y:mouse.y});
+    if(range<125&&!state.draggedByMouse&&this.mouseCooldown<=0&&
+      !["build","demolish","experiment","pickup"].includes(this.goal?.type)) {
+      const traits=agent.definition.traits;
+      if(mouse.down) {
+        state.gesture="mouse";
+        state.gestureTime=0.25;
+        state.label="FOLLOWING THE CURSOR";
+      } else if((traits.curiosity||0.5)>0.58&&Math.random()<0.025) {
+        this.goal={type:"mouse",elapsed:0,duration:1.25+Math.random()*0.7};
+        this.mouseCooldown=3.2;
+        this.remember("curiosity","I decided to walk over and investigate the mouse cursor.",time);
+      }
+    }
+    return true;
   }
 
   reachMinecraftIcon(agent,state,world,layout,storyWorld) {
     if(agent.id!=="second-coming") {
       state.moveDir=0;
       state.gesture="inspect";
-      state.label="WATCHING THE DISCOVERY";
+      state.label="WATCHING SECOND COMING";
       return;
     }
 
@@ -88,22 +160,20 @@ export class DesktopCreativeMind {
     }
 
     const windowRect=layout.appWindow;
-    const outsideWindow=state.x<windowRect.left-20||state.x>windowRect.right+20;
     const onDesktopFloor=state.grounded&&state.platformId==="desktop-floor";
-
     if(onDesktopFloor) {
       this.moveToward(state,icon.centerX,"MINECRAFT ICON");
-      const reachedIcon=Math.abs(state.x-icon.centerX)<27 &&
-        Math.abs(state.y-icon.bottom)<13;
-      if(reachedIcon&&world.activateCreative(agent.id,storyWorld?.time||0)) {
-        state.carryingCube=true;
-        state.hasCreativePower=true;
-        state.gesture="lift";
-        state.gestureTime=1.25;
-        state.label="CREATIVE MODE!";
-        this.goal={type:"pickup",elapsed:0,duration:0.9};
-        this.remember("discovery","I picked up the Minecraft desktop icon and unlocked Creative Mode.",storyWorld?.time||0);
-        storyWorld?.emit("creative",agent.definition.name+" picked up Minecraft. Creative Mode is now active!",agent.id);
+      if(Math.abs(state.x-icon.centerX)<27&&Math.abs(state.y-icon.bottom)<13) {
+        if(world.activateCreative(agent.id,storyWorld?.time||0)) {
+          state.carryingCube=true;
+          state.hasCreativePower=true;
+          state.gesture="lift";
+          state.gestureTime=1.25;
+          state.label="CREATIVE MODE!";
+          this.goal={type:"pickup",elapsed:0,duration:0.9};
+          this.remember("discovery","I picked up the Minecraft icon and discovered I could place and break blocks on the desktop.",storyWorld?.time||0);
+          this.emit(storyWorld,"creative","Second Coming picked up Minecraft. Creative Mode is now active!");
+        }
       }
       return;
     }
@@ -116,13 +186,9 @@ export class DesktopCreativeMind {
       return;
     }
 
-    if(outsideWindow) {
-      this.moveToward(state,icon.centerX,"DROPPING TO MINECRAFT");
-    } else {
-      state.moveDir=0;
-      state.gesture="fall";
-      state.label="FINDING A WAY OUT";
-    }
+    state.moveDir=0;
+    state.gesture="fall";
+    state.label="FINDING A WAY OUT";
   }
 
   startBlockExperiment(agent,state,world,time) {
@@ -132,28 +198,20 @@ export class DesktopCreativeMind {
       this.save();
       return;
     }
-    this.goal={
-      type:"experiment",
-      phase:"place",
-      x:anchor,
-      y:0,
-      progress:0,
-      elapsed:0
-    };
-    this.remember("idea","I want to test whether I can place and break a Minecraft block on the desktop.",time);
+    this.goal={type:"experiment",phase:"place",x:anchor,y:0,progress:0};
+    this.remember("idea","First I will place one grass block, then try breaking that exact block.",time);
   }
 
   stepBlockExperiment(agent,state,world,dt,storyWorld) {
     const goal=this.goal;
     const x=world.gridCenterX(goal.x);
     const y=world.gridCenterY(goal.y);
-    goal.elapsed+=dt;
     state.moveDir=0;
     state.targetX=state.x;
 
     if(goal.phase==="place") {
       state.gesture="build";
-      state.label="TESTING BLOCK PLACEMENT";
+      state.label="PLACE A BLOCK";
       state.buildTarget={x,y,type:"grass",progress:Math.min(1,goal.progress/0.42)};
       goal.progress+=dt;
       if(goal.progress>=0.42) {
@@ -161,13 +219,12 @@ export class DesktopCreativeMind {
           state.buildPulse={x,y,time:0.5,type:"grass"};
           goal.phase="inspect";
           goal.progress=0;
-          this.remember("experiment","Placed my first block directly on the Windows desktop.",storyWorld?.time||0);
-          storyWorld?.emit("creative",agent.definition.name+" tested placing a block on the desktop.",agent.id);
+          this.remember("experiment","I placed a grass block on the Windows desktop.",storyWorld?.time||0);
+          this.emit(storyWorld,"creative","Second Coming placed a block, then paused to inspect it.");
         } else {
           this.blockExperimentDone=true;
           this.goal=null;
-          this.thinkTimer=0.6;
-          this.save();
+          this.thinkTimer=0.5;
         }
       }
       return;
@@ -175,7 +232,7 @@ export class DesktopCreativeMind {
 
     if(goal.phase==="inspect") {
       state.gesture="inspect";
-      state.label="LOOKING AT THE BLOCK";
+      state.label="WHAT IF I BREAK IT?";
       goal.progress+=dt;
       if(goal.progress>0.55) {
         goal.phase="break";
@@ -184,33 +241,32 @@ export class DesktopCreativeMind {
       return;
     }
 
-    if(goal.phase==="break") {
-      state.gesture="break";
-      state.label="BREAKING THE BLOCK";
-      state.breakTarget={x,y,type:"grass",progress:Math.min(1,goal.progress/0.62)};
-      goal.progress+=dt;
-      if(goal.progress>=0.62) {
-        const removed=world.remove(goal.x,goal.y);
-        if(removed) {
-          state.buildPulse={x,y,time:0.5,type:"grass"};
-          this.remember("experiment","Broke the test block and learned that desktop blocks can be placed and removed.",storyWorld?.time||0);
-          storyWorld?.emit("creative",agent.definition.name+" tested breaking a desktop block.",agent.id);
-        }
-        state.breakTarget=null;
-        this.blockExperimentDone=true;
-        this.goal=null;
-        this.thinkTimer=0.8;
-        this.save();
+    state.gesture="break";
+    state.label="BREAK THE BLOCK";
+    state.breakTarget={x,y,type:"grass",progress:Math.min(1,goal.progress/0.62)};
+    goal.progress+=dt;
+    if(goal.progress>=0.62) {
+      const removed=world.remove(goal.x,goal.y);
+      if(removed) {
+        world.recordBreak(agent.id,removed,"first experiment",storyWorld?.time||0);
+        state.breakBurst={x,y,time:0.45,type:removed.type};
+        this.remember("experiment","I broke the same block I had just placed. I learned that the desktop objects are editable.",storyWorld?.time||0);
+        this.emit(storyWorld,"creative","Second Coming broke the test block. Place and break both work!");
       }
+      state.breakTarget=null;
+      this.blockExperimentDone=true;
+      this.goal=null;
+      this.thinkTimer=0.25;
+      this.save();
     }
   }
 
   chooseBuildGoal(agent,state,world,time) {
-    const blueprint=world.blueprintFor(agent,this.buildsCompleted);
+    const blueprint=world.blueprintFor(agent,this.buildsCompleted,this.inspiration);
     const anchor=world.findAnchor(state.x,blueprint.cells,agent.id);
     if(anchor===null) {
-      this.goal={type:"showcase",elapsed:0,duration:2.4};
-      this.remember("reflection","I could not find enough empty desktop space, so I will inspect the other creations.",time);
+      this.goal={type:"showcase",elapsed:0,duration:1.2};
+      this.remember("reflection","I could not find a free place, so I will inspect the desktop and plan a smaller design.",time);
       return;
     }
 
@@ -237,14 +293,14 @@ export class DesktopCreativeMind {
       index:0,
       standX,
       progress:0,
-      elapsed:0
+      elapsed:0,
+      remoteBuild:false
     };
-    this.remember("idea","I chose to create a "+blueprint.name.toLowerCase()+" directly on the Windows desktop.",time);
+    this.remember("idea","I chose a new design: "+blueprint.name.toLowerCase()+". I will not simply repeat my last build.",time);
   }
 
   stepBuild(agent,state,world,dt,storyWorld) {
     const goal=this.goal;
-    goal.elapsed+=dt;
     if(goal.index>=goal.cells.length) {
       this.finishBuild(state,world,storyWorld);
       return;
@@ -255,22 +311,19 @@ export class DesktopCreativeMind {
     if(!onCreativeSurface||!state.grounded) {
       state.moveDir=0;
       state.gesture=state.grounded?"think":"fall";
-      state.label="FINDING BUILDING SPACE";
+      state.label="FINDING A BUILDING SPOT";
       return;
     }
 
     if(Math.abs(state.x-goal.standX)>28&&!goal.remoteBuild) {
       const blocked=world.pathIsBlocked(state,goal.standX);
       if(blocked) {
-        // Creative placement can reach a clear block position without walking through a finished structure.
         goal.remoteBuild=true;
-        state.moveDir=0;
       } else {
         this.moveToward(state,goal.standX,"CHOOSING A BUILD SITE");
         return;
       }
     }
-    if(goal.remoteBuild) state.moveDir=0;
 
     state.moveDir=0;
     state.gesture="build";
@@ -280,19 +333,18 @@ export class DesktopCreativeMind {
     const gy=cell.y;
     const blockX=world.gridCenterX(gx);
     const blockY=world.gridCenterY(gy);
-    state.buildTarget={x:blockX,y:blockY,type:cell.type,progress:goal.progress/0.42};
+    state.buildTarget={x:blockX,y:blockY,type:cell.type,progress:goal.progress/0.34};
 
     goal.progress+=dt;
-    if(goal.progress>=0.42) {
+    if(goal.progress>=0.34) {
       if(world.place(gx,gy,cell.type,agent.id)) {
-        state.buildPulse={x:blockX,y:blockY,time:0.48,type:cell.type};
-        this.remember("build","Placed a "+cell.type+" block in my "+goal.name.toLowerCase()+".",storyWorld?.time||0);
-        storyWorld?.emit("building",agent.definition.name+" placed a "+cell.type+" block.",agent.id);
-        goal.index+=1;
+        state.buildPulse={x:blockX,y:blockY,time:0.4,type:cell.type};
+        this.remember("build","I placed a "+cell.type+" block in my "+goal.name.toLowerCase()+".",storyWorld?.time||0);
+        this.emit(storyWorld,"building",agent.definition.name+" placed a "+cell.type+" block.");
       } else {
-        this.remember("design","I changed the placement because that desktop space was already occupied.",storyWorld?.time||0);
-        goal.index+=1;
+        this.remember("design","That spot was occupied, so I changed my placement plan.",storyWorld?.time||0);
       }
+      goal.index++;
       goal.progress=0;
     }
   }
@@ -301,23 +353,166 @@ export class DesktopCreativeMind {
     const finishedName=this.goal.name;
     world.recordBuild(this.agent.id,finishedName,storyWorld?.time||0);
     world.releaseBuild(this.agent.id);
-    this.buildsCompleted+=1;
-    this.remember("success","Finished my "+finishedName.toLowerCase()+" on the desktop.",storyWorld?.time||0);
-    storyWorld?.emit("building",this.agent.definition.name+" finished the "+finishedName+".",this.agent.id);
+    this.buildsCompleted++;
+    this.remember("success","I finished "+finishedName.toLowerCase()+". Now I can improve it or create something different.",storyWorld?.time||0);
+    this.emit(storyWorld,"building",agentMessage(this.agent.definition.name,finishedName));
     state.gesture="celebrate";
-    state.gestureTime=1.2;
-    state.label="BUILD COMPLETE!";
-    this.goal={type:"showcase",elapsed:0,duration:2.6};
-    this.thinkTimer=5+Math.random()*3;
+    state.gestureTime=0.95;
+    state.label="DONE! WHAT NEXT?";
+    this.goal={type:"showcase",elapsed:0,duration:1.2};
+    this.thinkTimer=1.3+Math.random()*2.2;
     this.save();
+  }
+
+  chooseDemolitionGoal(agent,state,world,time) {
+    const own=world.ownedBlocks(agent.id);
+    if(own.length<10) return false;
+    const count=Math.min(6,Math.max(3,Math.floor(own.length*0.18)));
+    const candidates=own.slice().sort((a,b)=>b.y-a.y||(b.placedAt||0)-(a.placedAt||0));
+    const targets=candidates.slice(0,count).map(block=>({x:block.x,y:block.y,type:block.type}));
+    if(!targets.length) return false;
+    this.goal={type:"demolish",targets,index:0,progress:0};
+    this.remember("idea","My design can be improved. I will break a few of my own blocks and rebuild the shape.",time);
+    this.emit(storyWorld,"remodel",agent.definition.name+" started remodeling an older desktop creation.");
+    return true;
+  }
+
+  stepDemolition(agent,state,world,dt,storyWorld) {
+    const goal=this.goal;
+    const target=goal.targets[goal.index];
+    if(!target) {
+      world.releaseBuild(agent.id);
+      this.demolitionsCompleted++;
+      this.remember("remodel","I removed part of my old design and made room for a new idea.",storyWorld?.time||0);
+      this.goal={type:"showcase",elapsed:0,duration:0.8};
+      this.thinkTimer=0.7;
+      this.save();
+      return;
+    }
+
+    const block=world.getBlock(target.x,target.y);
+    if(!block) {
+      goal.index++;
+      goal.progress=0;
+      return;
+    }
+
+    const blockX=world.gridCenterX(target.x);
+    const blockY=world.gridCenterY(target.y);
+    const approachX=clamp(blockX+(state.x<blockX?-24:24),24,world.width-24);
+    if(Math.abs(state.x-approachX)>18&&!world.pathIsBlocked(state,approachX)) {
+      this.moveToward(state,approachX,"MOVING TO THE BLOCK");
+      return;
+    }
+
+    state.moveDir=0;
+    state.facing=blockX>=state.x?1:-1;
+    state.gesture="break";
+    state.label="REMOVING OLD BLOCKS";
+    state.breakTarget={x:blockX,y:blockY,type:block.type,progress:Math.min(1,goal.progress/0.3)};
+    goal.progress+=dt;
+    if(goal.progress>=0.3) {
+      const removed=world.remove(target.x,target.y);
+      if(removed) {
+        world.recordBreak(agent.id,removed,"remodel",storyWorld?.time||0);
+        state.breakBurst={x:blockX,y:blockY,time:0.42,type:removed.type};
+        this.emit(storyWorld,"remodel",agent.definition.name+" broke a block from an older design.");
+      }
+      goal.index++;
+      goal.progress=0;
+    }
+  }
+
+  chooseNextAction(agent,state,actors,world,time) {
+    if(this.buildsCompleted===0) {
+      this.chooseBuildGoal(agent,state,world,time);
+      return;
+    }
+
+    const ownBlocks=world.ownedBlocks(agent.id);
+    const needsRemodel=this.buildsCompleted>=2&&
+      this.demolitionsCompleted<Math.floor(this.buildsCompleted/2)&&ownBlocks.length>=10;
+    if(needsRemodel&&this.chooseDemolitionGoal(agent,state,world,time)) return;
+
+    const mouse=world.mouse;
+    const traits=agent.definition.traits;
+    if(mouse?.visible&&this.mouseCooldown<=0&&traits.curiosity>0.55&&Math.random()<0.52) {
+      this.goal={type:"mouse",elapsed:0,duration:1.1+Math.random()*0.9};
+      this.remember("curiosity","I want to see what the mouse is doing and maybe interact with it.",time);
+      return;
+    }
+
+    const otherBuilds=(world.buildHistory||[]).filter(item=>item.owner!==agent.id);
+    if(otherBuilds.length&&traits.sociability>0.5&&Math.random()<0.16) {
+      const friend=actors.find(other=>other.id===otherBuilds[otherBuilds.length-1].owner&&other.id!==agent.id);
+      if(friend) {
+        this.goal={type:"visit",targetId:friend.id,elapsed:0,duration:1.5};
+        this.remember("social","I want to look at "+friend.name+"'s creation and see how it works.",time);
+        return;
+      }
+    }
+
+    this.chooseBuildGoal(agent,state,world,time);
+  }
+
+  stepMouseGoal(agent,state,world,dt,storyWorld) {
+    const mouse=world.mouse;
+    this.goal.elapsed+=dt;
+    if(!mouse?.visible) {
+      state.moveDir=0;
+      state.gesture="think";
+      state.label="WAITING FOR THE MOUSE";
+    } else {
+      const targetX=clamp(mouse.x,22,world.width-22);
+      if(Math.abs(state.x-targetX)>34) {
+        this.moveToward(state,targetX,"FOLLOWING THE CURSOR");
+      } else {
+        state.moveDir=0;
+        state.facing=mouse.x>=state.x?1:-1;
+        state.gesture="mouse";
+        state.label="LOOKING AT THE CURSOR";
+      }
+      state.lookAt={x:mouse.x,y:mouse.y};
+    }
+    if(this.goal.elapsed>=this.goal.duration) {
+      this.remember("learning","I learned that the mouse can point, pick things up, and change my desktop world.",storyWorld?.time||0);
+      this.goal=null;
+      this.mouseCooldown=4;
+      this.thinkTimer=0.8;
+    }
+  }
+
+  stepVisitGoal(agent,state,actors,dt,storyWorld) {
+    this.goal.elapsed+=dt;
+    const friend=actors.find(other=>other.id===this.goal.targetId);
+    if(!friend||this.goal.elapsed>this.goal.duration) {
+      this.goal=null;
+      this.thinkTimer=0.6;
+      return;
+    }
+    if(Math.abs(state.x-friend.x)>34) {
+      this.moveToward(state,friend.x+(state.x<friend.x?-25:25),"GOING TO SEE THE BUILD");
+    } else {
+      state.moveDir=0;
+      state.facing=friend.x>=state.x?1:-1;
+      state.gesture="wave";
+      state.label="NICE BUILD!";
+    }
   }
 
   update(agent,state,actors,world,layout,dt,storyWorld) {
     state.buildTarget=null;
     state.breakTarget=null;
+    state.lookAt=null;
+    this.mouseCooldown=Math.max(0,this.mouseCooldown-dt);
+
     if(state.buildPulse) {
       state.buildPulse.time=Math.max(0,state.buildPulse.time-dt);
       if(state.buildPulse.time<=0) state.buildPulse=null;
+    }
+    if(state.breakBurst) {
+      state.breakBurst.time=Math.max(0,state.breakBurst.time-dt);
+      if(state.breakBurst.time<=0) state.breakBurst=null;
     }
     if(state.reactionTimer>0) {
       state.reactionTimer=Math.max(0,state.reactionTimer-dt);
@@ -329,6 +524,14 @@ export class DesktopCreativeMind {
     }
 
     this.observeOtherBuilds(agent,actors,world,storyWorld?.time||0);
+    this.perceiveMouse(agent,state,world,storyWorld?.time||0);
+
+    if(state.draggedByMouse) {
+      state.moveDir=0;
+      state.gesture="surprised";
+      state.label="THE MOUSE IS MOVING ME!";
+      return;
+    }
 
     if(!world.creativeUnlocked) {
       this.reachMinecraftIcon(agent,state,world,layout,storyWorld);
@@ -337,8 +540,7 @@ export class DesktopCreativeMind {
 
     if(!state.hasCreativePower) {
       state.hasCreativePower=true;
-      this.remember("discovery","I saw Minecraft being picked up and learned I can create blocks too.",storyWorld?.time||0);
-      if(agent.id!==world.carrierId) state.label="CREATIVE MODE!";
+      this.remember("discovery","I saw Minecraft get picked up. I can now create directly on the desktop too.",storyWorld?.time||0);
     }
     agent.hasCreativePower=true;
     if(world.carrierId===agent.id) state.carryingCube=true;
@@ -351,12 +553,11 @@ export class DesktopCreativeMind {
       state.label="CREATIVE MODE!";
       if(this.goal.elapsed>=this.goal.duration) {
         this.goal=null;
-        this.thinkTimer=0.15;
+        this.thinkTimer=0.12;
       }
       return;
     }
 
-    // After acquiring the icon, characters leave the application and use the whole desktop.
     const onCreativeSurface=state.platformId==="desktop-floor"||
       String(state.platformId||"").startsWith("desktop-build-");
     if(!state.grounded||!onCreativeSurface) {
@@ -383,45 +584,68 @@ export class DesktopCreativeMind {
 
     this.thinkTimer-=dt;
     if(!this.goal&&this.thinkTimer<=0) {
-      this.chooseBuildGoal(agent,state,world,storyWorld?.time||0);
+      const firstStoryBuild=(world.buildHistory||[]).some(build=>build.owner==="second-coming");
+      if(agent.id!=="second-coming"&&world.carrierId==="second-coming"&&!firstStoryBuild) {
+        const protagonist=actors.find(other=>other.id==="second-coming");
+        if(protagonist) {
+          state.moveDir=0;
+          state.gesture="inspect";
+          state.label="WATCHING SECOND COMING";
+          this.thinkTimer=0.9;
+          return;
+        }
+      }
+      this.chooseNextAction(agent,state,actors,world,storyWorld?.time||0);
     }
 
     if(this.goal?.type==="build") {
       this.stepBuild(agent,state,world,dt,storyWorld);
       return;
     }
-
+    if(this.goal?.type==="demolish") {
+      this.stepDemolition(agent,state,world,dt,storyWorld);
+      return;
+    }
+    if(this.goal?.type==="mouse") {
+      this.stepMouseGoal(agent,state,world,dt,storyWorld);
+      return;
+    }
+    if(this.goal?.type==="visit") {
+      this.stepVisitGoal(agent,state,actors,dt,storyWorld);
+      return;
+    }
     if(this.goal?.type==="showcase") {
       this.goal.elapsed+=dt;
       state.moveDir=0;
       state.gesture=agent.id==="green"?"wave":"celebrate";
-      state.label="MY CREATION";
+      state.label="WHAT SHOULD I MAKE NEXT?";
       if(this.goal.elapsed>this.goal.duration) {
         this.goal=null;
-        this.thinkTimer=7+Math.random()*6;
+        this.thinkTimer=0.4;
       }
       return;
     }
 
-    // While planning the next project, characters inspect builds and visit one another.
-    const others=actors.filter(other=>other.id!==state.id);
-    const nearby=others.sort((a,b)=>Math.abs(a.x-state.x)-Math.abs(b.x-state.x))[0];
-    if(nearby&&Math.abs(nearby.x-state.x)>52&&agent.definition.traits.sociability>0.58) {
-      this.moveToward(state,nearby.x+(state.x<nearby.x?-30:30),"VISITING A FRIEND");
-      state.gesture=state.moveDir?"walk":"wave";
-    } else {
-      state.moveDir=0;
-      state.gesture="inspect";
-      state.label="PLANNING A NEW CREATION";
-    }
+    // A mind always has a current intention: inspect, think, or react to the cursor.
+    const mouse=world.mouse;
+    state.moveDir=0;
+    state.gesture=mouse?.visible?"inspect":"think";
+    state.label=mouse?.visible?"WATCHING THE MOUSE":"PLANNING A NEW IDEA";
+    if(mouse?.visible) state.lookAt={x:mouse.x,y:mouse.y};
   }
 
   get summary() {
     return {
       goal:this.goal?.name||this.goal?.type||"thinking",
       buildsCompleted:this.buildsCompleted,
+      demolitionsCompleted:this.demolitionsCompleted,
+      mouseInteractions:this.mouseInteractions,
       memories:this.memories.slice(-5),
       creativeMode:!!this.agent.hasCreativePower
     };
   }
+}
+
+function agentMessage(name,structure) {
+  return name+" finished a new "+structure.toLowerCase()+"!";
 }
