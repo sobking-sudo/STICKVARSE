@@ -42,3 +42,160 @@
 #desktop *{
   cursor:none !important;
 }
+
+
+/* === CINEMATIC WINDOWS DESKTOP VISUAL PASS ===
+   A more grounded Windows 10-inspired desktop: crisp icons, restrained glass,
+   realistic window chrome, taskbar, and a recognizable blue light-beam wallpaper. */
+:root{
+  color-scheme:light;
+  --win-blue:#0078d4;
+  --win-blue-deep:#005a9e;
+  --win-glass:rgba(18,30,47,.88);
+}
+html,body{width:100%;height:100%;background:#063a78}
+body{font-family:"Segoe UI Variable","Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.desktop{
+  background:
+    radial-gradient(ellipse at 70% 49%,rgba(38,178,244,.92) 0,rgba(11,112,194,.74) 24%,transparent 52%),
+    linear-gradient(112deg,#031d49 0%,#064b91 38%,#087ac4 68%,#063b83 100%);
+}
+.desktop:before{
+  content:"";position:absolute;z-index:0;pointer-events:none;
+  width:78vw;height:130vh;left:36%;top:-15%;
+  border-radius:0;background:
+    linear-gradient(103deg,transparent 0 35%,rgba(87,207,255,.08) 43%,rgba(160,237,255,.48) 49%,rgba(29,152,231,.18) 51%,transparent 68%);
+  transform:skewY(-8deg);filter:blur(12px);
+}
+.desktop:after{
+  content:"";position:absolute;pointer-events:none;z-index:0;
+  width:min(25vw,310px);height:min(19vw,235px);left:57%;top:34%;
+  transform:perspective(600px) rotateY(-15deg) skewY(-7deg);
+  border:0;
+  background:
+    linear-gradient(90deg,transparent 0 48%,rgba(2,45,105,.72) 48% 51%,transparent 51%),
+    linear-gradient(0deg,transparent 0 48%,rgba(2,45,105,.72) 48% 51%,transparent 51%),
+    linear-gradient(135deg,rgba(222,248,255,.94),rgba(81,190,244,.64));
+  opacity:.78;filter:drop-shadow(0 0 32px rgba(112,215,255,.45));
+  clip-path:polygon(0 5%,100% 0,100% 95%,0 100%);
+}
+.desktop-icons{z-index:2;top:9px;left:8px;gap:2px}
+.desktop-icon{
+  width:82px;height:78px;padding:4px 2px;
+  border:1px solid transparent;border-radius:2px;
+  color:#fff;text-shadow:1px 1px 2px #001b38,0 0 4px #001b38;
+  font-size:11px;font-weight:400;gap:4px;
+}
+.desktop-icon:hover{background:rgba(195,225,255,.18);border-color:rgba(225,242,255,.22)}
+.desktop-icon:focus-visible{outline:1px dotted #fff;outline-offset:-3px;background:#ffffff22}
+.icon-art{width:38px;height:38px;filter:drop-shadow(0 2px 2px #001a35)}
+.icon-app,.pin-stick,.mini-app-icon{border-radius:2px;background:linear-gradient(145deg,#17b5d9,#0874c9);box-shadow:inset 0 0 0 1px #ffffff55}
+.window{
+  border:1px solid rgba(255,255,255,.86);border-radius:3px;
+  box-shadow:0 12px 36px rgba(0,12,32,.48),0 2px 6px rgba(0,0,0,.2);
+  background:#f3f3f3;
+}
+.window.active{box-shadow:0 15px 42px rgba(0,12,32,.55),0 2px 7px rgba(0,0,0,.24)}
+.window-titlebar{
+  height:32px;min-height:32px;padding-left:9px;
+  background:linear-gradient(#f8f8f8,#ededed);
+  border-bottom:1px solid #dedede;cursor:default;
+}
+.window-title{font-size:12px;color:#222}
+.window-controls button{width:46px;font-family:"Segoe MDL2 Assets","Segoe UI",sans-serif;font-size:14px;color:#333}
+.window-controls button:hover{background:#e5e5e5}
+.window-controls .close-window:hover{background:#e81123;color:#fff}
+.app-window{
+  left:calc(50% + 26px);width:min(1320px,calc(100vw - 160px));
+  height:calc(100vh - 84px);top:calc((100vh - 46px)/2);
+}
+.window-content{background:#e9edf2;scrollbar-color:#aeb9c5 #edf0f3}
+.app-shell{
+  min-height:100%;padding:12px 16px 10px;
+  background:linear-gradient(180deg,#f2f5f8 0%,#e8edf2 100%);
+  color:#1b2632;
+}
+.topbar{padding:5px 2px 11px;margin-bottom:9px;border-bottom:1px solid #d2dbe4}
+.brand-mark{border:1px solid #b8d5e9;border-radius:3px;background:#e4f2fb}
+.brand-mark span{background:#0878c9}
+.eyebrow{color:#64788d;letter-spacing:.12em}
+h1{color:#172a3d;font-size:15px}
+h1 span{color:#6a7e91}
+.status{color:#536b80}
+.status-dot,.mind-badge i{background:#168b54;box-shadow:0 0 7px #55c58c}
+.control-button{border:1px solid #aab9c8;border-radius:2px;color:#1c3348;background:linear-gradient(#fff,#e8eef4);padding:6px 13px;font-size:11px}
+.control-button:hover{background:#e3f2fc;border-color:#6ba8d1}
+.stage-heading{margin-bottom:6px}
+h2{font-size:14px;color:#20364b}
+.stage-hint{color:#5c7186}
+.hint-key{color:#145d91}
+.canvas-frame{border:1px solid #9baebe;border-radius:2px;background:#101b2c;box-shadow:inset 0 0 0 1px #ffffff35}
+#stage{height:clamp(260px,39vh,400px);min-height:260px}
+.canvas-corner{color:rgba(235,245,255,.75)}
+.dashboard{gap:8px}
+.panel{
+  border:1px solid #c7d2dc;border-radius:2px;
+  background:linear-gradient(180deg,#fff,#f3f6f8);
+  padding:9px;color:#23384b;box-shadow:0 1px 2px rgba(21,49,72,.06);
+}
+.panel h3{color:#1d3348}
+.count-pill,.live-label,.mind-badge{border:1px solid #d1dbe4;border-radius:2px;color:#526b80;background:#f4f7f9}
+.live-label{color:#087b51}
+.mind-badge i{width:5px;height:5px}
+.agent-card{border:1px solid transparent;border-radius:2px;background:#f2f5f7;color:#263b4e;padding:6px}
+.agent-card:hover{background:#e7f2fa}
+.agent-card.selected{border-color:#7db6dc;background:#e2f2fc}
+.agent-card-role{color:#718397}
+.agent-energy{color:#58748d}
+.mind-summary{border-radius:2px;background:#eaf4fa;border:1px solid #c9e0ef}
+.mind-summary p{color:#536b80}
+.meter-row{color:#536b80}
+.meter-track{background:#dbe3e9;border-radius:1px}
+.meter-fill{border-radius:1px;background:linear-gradient(90deg,#1788c4,#37a879)}
+.meter-value{color:#314e65}
+.section-label{color:#61788d}
+.trait-chip{background:#edf3f7;border:1px solid #d3dee7;color:#405c72;border-radius:2px}
+.memory-item,.empty-state{color:#586f83}
+.event-item{color:#566d81}
+.event-item strong{color:#213c53}
+.event-dot{background:#1486c2}
+.footer{color:#72869a}
+.footer b{color:#087b8d}
+.desktop-mind-panel{border:1px solid #c8dce9;border-radius:2px;background:linear-gradient(130deg,#f0f7fb,#e6f0f6)}
+.desktop-mind-panel .memory-item{color:#4e6b80}
+.desktop-creative-line{color:#795a2c}
+.utility-window{border-radius:2px}
+.utility-content{background:#fff}
+.browser-toolbar{background:#f1f3f5;border-bottom:1px solid #d8dee5}
+.browser-toolbar div{border-radius:2px}
+.start-menu{
+  left:0;bottom:46px;width:330px;min-height:410px;
+  background:rgba(25,39,56,.96);backdrop-filter:blur(24px);
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 12px 35px rgba(0,0,0,.42);padding:13px;
+}
+.start-menu button{border-radius:2px}
+.start-menu button:hover{background:#ffffff1b}
+.taskbar{
+  height:46px;background:rgba(20,29,43,.91);
+  border-top:1px solid rgba(255,255,255,.12);
+  backdrop-filter:blur(22px);box-shadow:0 -2px 12px rgba(0,0,0,.14);
+}
+.start-button{width:48px}
+.start-button:hover,.taskbar-pins button:hover{background:rgba(255,255,255,.16)}
+.taskbar-search{height:34px;background:#f4f6f8;border:1px solid #c5cbd1;color:#65717c}
+.taskbar-pins button{position:relative}
+.taskbar-pins button:focus-visible{outline:1px solid #fff;outline-offset:-3px}
+.taskbar-pins .pin-stick{background:transparent}
+.taskbar-tray{color:#f1f6fb}
+.minecraft-artifact{z-index:2}
+.minecraft-app-art{border-radius:2px;box-shadow:0 2px 5px #001a35aa,inset 0 1px 0 #fff}
+#desktop,#desktop *{cursor:none!important}
+@media(max-width:850px){
+  .app-window{left:50%;width:calc(100vw - 24px);height:calc(100vh - 62px)}
+}
+@media(max-width:620px){
+  .app-shell{padding:8px 7px}
+  .app-window{left:50%;width:calc(100vw - 12px);height:calc(100vh - 55px)}
+  .dashboard{grid-template-columns:1fr}
+}
