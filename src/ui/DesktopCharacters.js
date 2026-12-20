@@ -15,7 +15,7 @@ export class DesktopCharacters {
       width:"100%",
       height:"100%",
       pointerEvents:"none",
-      zIndex:"31"
+      zIndex:"28"
     });
     root.appendChild(this.canvas);
     this.ctx=this.canvas.getContext("2d");
@@ -317,6 +317,10 @@ export class DesktopCharacters {
     } else if(state.gesture==="build") {
       leftElbow={x:-12,y:-29};leftHand={x:-17,y:-16};
       rightElbow={x:15,y:-47};rightHand={x:24,y:-60+Math.sin(state.animationTime*12)*2};
+    } else if(state.gesture==="break") {
+      const punch=Math.sin(state.animationTime*19)*4;
+      leftElbow={x:-12,y:-33};leftHand={x:-17,y:-18};
+      rightElbow={x:17,y:-42};rightHand={x:30+punch,y:-43-punch*0.25};
     } else if(state.gesture==="wave") {
       leftElbow={x:-12,y:-29};leftHand={x:-19,y:-17};
       rightElbow={x:12,y:-52};rightHand={x:17,y:-66+Math.sin(state.animationTime*13)*3};
@@ -410,6 +414,25 @@ export class DesktopCharacters {
       ctx.restore();
     }
 
+    if(state.gesture==="break"&&state.breakTarget) {
+      ctx.save();
+      ctx.globalAlpha=0.35+state.breakTarget.progress*0.55;
+      ctx.strokeStyle="#f5e7c5";
+      ctx.lineWidth=1.4;
+      ctx.beginPath();
+      ctx.moveTo(state.breakTarget.x-5,state.breakTarget.y-3);
+      ctx.lineTo(state.breakTarget.x-1,state.breakTarget.y+1);
+      ctx.lineTo(state.breakTarget.x-4,state.breakTarget.y+6);
+      ctx.moveTo(state.breakTarget.x-1,state.breakTarget.y+1);
+      ctx.lineTo(state.breakTarget.x+4,state.breakTarget.y-4);
+      if(state.breakTarget.progress>0.45) {
+        ctx.moveTo(state.breakTarget.x+1,state.breakTarget.y+1);
+        ctx.lineTo(state.breakTarget.x+5,state.breakTarget.y+6);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     if(state.gesture==="strike"||state.combatFlash>0.02) {
       ctx.save();
       ctx.globalAlpha=Math.max(state.combatFlash||0,state.gesture==="strike"?0.5:0);
@@ -438,27 +461,40 @@ export class DesktopCharacters {
 
   drawCreativeHud(ctx) {
     const active=this.buildWorld.creativeUnlocked;
-    const x=this.width-218;
+    const x=this.width-292;
     const y=12;
+    const types=["grass","wood","stone","brick","diamond"];
+    const labels=["GRASS","WOOD","STONE","BRICK","GEM"];
+
     ctx.save();
-    ctx.fillStyle="rgba(7,14,25,0.82)";
-    ctx.strokeStyle=active?"rgba(148,238,164,0.48)":"rgba(205,222,244,0.22)";
+    ctx.fillStyle="rgba(7,14,25,0.88)";
+    ctx.strokeStyle=active?"rgba(148,238,164,0.56)":"rgba(205,222,244,0.24)";
     ctx.lineWidth=1;
     ctx.beginPath();
-    ctx.roundRect(x,y,204,53,8);
-    ctx.fill();ctx.stroke();
+    ctx.roundRect(x,y,278,76,9);
+    ctx.fill();
+    ctx.stroke();
 
     ctx.textAlign="left";
     ctx.font="bold 9px Segoe UI,Arial";
     ctx.fillStyle=active?"#a5f0b0":"#dbe7f6";
-    ctx.fillText(active?"CREATIVE MODE UNLOCKED":"MINECRAFT ICON",x+9,y+13);
+    ctx.fillText(active?"CREATIVE MODE":"MINECRAFT DESKTOP ICON",x+10,y+14);
     ctx.font="8px Segoe UI,Arial";
     ctx.fillStyle="#9eafc4";
-    ctx.fillText(active?"BUILD ANYTHING ON THE DESKTOP":"PICK IT UP TO CREATE",x+9,y+25);
+    ctx.fillText(active?"UNLIMITED BLOCKS · DESKTOP BUILDING":"PICK UP THE ICON TO UNLOCK",x+10,y+26);
 
-    const types=["grass","wood","stone","brick","diamond"];
     types.forEach((type,index)=>{
-      this.buildWorld.drawBlock(ctx,x+18+index*38,y+41,type,13);
+      const sx=x+10+index*52;
+      const sy=y+34;
+      ctx.fillStyle="rgba(255,255,255,0.055)";
+      ctx.fillRect(sx,sy,46,36);
+      ctx.strokeStyle="rgba(220,235,255,0.16)";
+      ctx.strokeRect(sx+0.5,sy+0.5,45,35);
+      this.buildWorld.drawBlock(ctx,sx+16,sy+17,type,20);
+      ctx.textAlign="center";
+      ctx.font="bold 6.5px Segoe UI,Arial";
+      ctx.fillStyle="#dce8f8";
+      ctx.fillText(labels[index],sx+34,sy+22);
     });
     ctx.restore();
   }
