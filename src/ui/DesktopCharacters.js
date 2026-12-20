@@ -177,7 +177,8 @@ export class DesktopCharacters {
       carryingCube:this.buildWorld.creativeUnlocked&&this.buildWorld.carrierId===agent.id,
       hasCreativePower:this.buildWorld.creativeUnlocked,
       buildTarget:null,
-      buildPulse:null
+      buildPulse:null,
+      emotionGestureCooldown:1.2
     });
 
     this.spawnIndex++;
@@ -224,6 +225,26 @@ export class DesktopCharacters {
       agent.desktopMind.update(
         agent,state,actorStates,this.buildWorld,this.layout,dt,storyWorld
       );
+
+      state.emotionGestureCooldown=Math.max(0,(state.emotionGestureCooldown||0)-dt);
+      const emotion=agent.brain?.emotions;
+      const protectedGestures=["build","break","lift","celebrate","wave","inspect","mouse","surprised","guard","windup","strike","dodge","stagger","recover","think"];
+      if(state.gestureTime<=0&&state.emotionGestureCooldown<=0&&state.grounded&&
+        !protectedGestures.includes(state.gesture)&&emotion) {
+        if(emotion.surprise>.78) {
+          state.gesture="surprised";state.gestureTime=.52;state.label="WHAT WAS THAT?";
+          state.emotionGestureCooldown=3.2;
+        } else if(emotion.fear>.68) {
+          state.gesture="guard";state.gestureTime=.72;state.label="STAY ALERT";
+          state.emotionGestureCooldown=3.6;
+        } else if(emotion.joy>.82&&Math.random()<.3) {
+          state.gesture="celebrate";state.gestureTime=.62;state.label="I LOVE THIS!";
+          state.emotionGestureCooldown=4.2;
+        } else if(emotion.curiosity>.84&&Math.random()<.24) {
+          state.gesture="think";state.gestureTime=.8;state.label="LET ME THINK...";
+          state.emotionGestureCooldown=3.4;
+        }
+      }
 
       if(state.moveDir) state.facing=Math.sign(state.moveDir);
 
