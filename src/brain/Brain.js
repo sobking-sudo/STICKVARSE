@@ -111,7 +111,7 @@ export class Brain {
     this.decisionAlternatives = this.goals.lastDecision?.alternatives || [];
     this.memory.remember(
       "goal",
-      "Chose " + this.activeGoal.type + " — " + this.activeGoal.title + " because it "
+      "Chose " + this.activeGoal.type + " — " + this.activeGoal.title + " because it " +
         (this.activeGoal.decision?.explanation || this.activeGoal.reason),
       world.time
     );
