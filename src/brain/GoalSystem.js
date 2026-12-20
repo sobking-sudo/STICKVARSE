@@ -20,8 +20,9 @@ export class GoalSystem {
       add("rest", "Recover energy", "My energy is getting low; a quiet moment will help.", (1 - agent.energy) * 1.35 + traits.caution * 0.12);
     }
 
-    if (perception.nearestNeighbor && traits.sociability > 0.28) {
-      const other = perception.nearestNeighbor.agent;
+    const sociallyRelevant=perception.nearestVisible||perception.nearestNeighbor;
+    if (sociallyRelevant && traits.sociability > 0.28) {
+      const other = sociallyRelevant.agent;
       const link = agent.brain.relationships.get(other.id);
       add("socialize", "Connect with " + other.definition.name,
         "I want to understand what " + other.definition.name + " is doing.",
@@ -60,11 +61,11 @@ export class GoalSystem {
         traits.protectiveness * 0.48 + emotions.belonging * 0.16);
     }
 
-    if (perception.nearestNeighbor && traits.competitiveness > 0.58 && perception.nearestNeighbor.distance < 460) {
-      add("challenge", "Challenge " + perception.nearestNeighbor.agent.definition.name,
+    if (sociallyRelevant && traits.competitiveness > 0.58 && sociallyRelevant.distance < 460) {
+      add("challenge", "Challenge " + sociallyRelevant.agent.definition.name,
         "A friendly challenge could test what I can do.",
         traits.competitiveness * 0.43 + emotions.confidence * 0.18,
-        { targetId: perception.nearestNeighbor.agent.id });
+        { targetId: sociallyRelevant.agent.id });
     }
 
     add("explore", "Explore somewhere new",
