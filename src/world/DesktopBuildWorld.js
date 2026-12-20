@@ -280,14 +280,34 @@ export class DesktopBuildWorld {
     this.buildReservations.delete(owner);
   }
 
-  findAnchor(centerX,blueprint,owner=null) {
+  pathIsBlocked(actor,targetX) {
+    if(!actor) return false;
+    const minX=Math.min(actor.x,targetX)-actor.width*0.5;
+    const maxX=Math.max(actor.x,targetX)+actor.width*0.5;
+    const bodyTop=actor.y-actor.height;
+    const bodyBottom=actor.y-3;
+    return this.getSolids().some(solid=>
+      solid.right>minX&&solid.left<maxX&&
+      bodyBottom>solid.top+0.5&&bodyTop<solid.bottom-0.5
+    );
+  }
+
+  findAnchor(centerX,blueprint,owner=null,actor=null) {
     const width=Math.max(...blueprint.map(c=>c.x))+1;
     const preferred=clamp(this.screenToGridX(centerX)-Math.floor(width/2),0,this.columns-width);
-    const offsets=[0,-3,3,-6,6,-9,9,-12,12,-16,16,-20,20,-24,24];
-    const fitsAt=anchor=>blueprint.every(cell=>
-      !this.hasBlock(anchor+cell.x,cell.y)&&
-      !this.isReserved(anchor+cell.x,cell.y,owner)
-    );
+    const offsets=[0,-3,3,-6,6,-9,9,-12,12,-16,16,-20,20,-24,24,-28,28];
+    const fitsAt=anchor=>{
+      const clearBlocks=blueprint.every(cell=>
+        !this.hasBlock(anchor+cell.x,cell.y)&&
+        !this.isReserved(anchor+cell.x,cell.y,owner)
+      );
+      if(!clearBlocks||!actor) return clearBlocks;
+      const leftX=12+anchor*this.tile-22;
+      const rightX=12+(anchor+width)*this.tile+22;
+      const leftAccessible=leftX>=25&&!this.pathIsBlocked(actor,leftX);
+      const rightAccessible=rightX<=this.width-25&&!this.pathIsBlocked(actor,rightX);
+      return leftAccessible||rightAccessible;
+    };
     for(const offset of offsets) {
       const anchor=clamp(preferred+offset,0,Math.max(0,this.columns-width));
       if(fitsAt(anchor)) return anchor;
