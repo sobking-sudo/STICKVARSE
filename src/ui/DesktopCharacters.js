@@ -483,7 +483,6 @@ export class DesktopCharacters {
     const phase=state.animationTime*gaitRate;
     const gait= moving ? Math.sin(phase) : 0;
     const stride=moving?gait*Math.min(13,4+speed*0.052):0;
-    const runIntensity=clamp((speed-115)/105,0,1);
     const breath=Math.sin(state.animationTime*2.35)*0.7;
     const idle=Math.sin(state.animationTime*2.1)*1.1+breath;
     const airborne=!state.grounded;
@@ -493,11 +492,10 @@ export class DesktopCharacters {
     const color=agent.definition.color;
     const lineWidth=king?4.8:3.8;
     const gesture=state.gesture||"idle";
-    const gesturePhase=clamp(1-(state.gestureTime||0)/0.42,0,1);
     const anticipation=emotions?.anticipation||0;
     const impact=clamp(state.landPulse||0,0,1);
     const squash=impact*4.8+(jumping?clamp(-state.vy/900,0,0.9)*-2.2:0);
-    const lean=clamp(state.vx/470,-0.28,0.28)+(jumping?-.09:falling?.08:0);
+    const lean=clamp(state.vx/470,-0.28,0.28)+(jumping?-0.09:(falling?0.08:0));
     const crouch=impact*5.2+(gesture==="guard"?2.4:0)+(gesture==="windup"?2.8:0);
     const lookX=state.lookAt?clamp((state.lookAt.x-state.x)/150,-1,1)*3.4:0;
     const headY=-51+idle+crouch*0.3-squash*0.18;
@@ -507,7 +505,6 @@ export class DesktopCharacters {
       Math.sin(state.animationTime*1.25)*0.022;
     const emotionalSway=Math.sin(state.animationTime*(1.1+anticipation))*0.72;
     const secondaryHeadBob=Math.sin(state.animationTime*3.1+0.65)*0.65;
-    const armCounterSwing=moving?gait*0.92:Math.sin(state.animationTime*1.6)*0.12;
 
     ctx.save();
     ctx.translate(state.x,state.y);
