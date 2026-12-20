@@ -144,6 +144,7 @@ export class VoxelMind {
   }
 
   update(agent, state, actors, voxelWorld, dt, storyWorld) {
+    state.miningTarget = null;
     this.thinkTimer -= dt;
     this.sparCooldown = Math.max(0, this.sparCooldown - dt);
     this.buildCooldown = Math.max(0, this.buildCooldown - dt);
@@ -258,6 +259,11 @@ export class VoxelMind {
     state.gesture = "mine";
     state.label = "MINING " + target.type.toUpperCase();
     goal.progress += dt;
+    state.miningTarget = {
+      x: target.x,
+      y: target.y,
+      progress: clamp(goal.progress / 0.95, 0, 1)
+    };
     if (goal.progress > 0.95) {
       const drop = voxelWorld.mine(target.gx, target.gy, this.inventory);
       if (drop) {
@@ -336,6 +342,7 @@ export class VoxelMind {
       }
       this.inventory[material] -= 1;
       this.save();
+      state.buildPulse = { x: blockX, y: blockY, time: 0.42 };
       goal.blueprintIndex += 1;
       goal.progress = 0;
       state.combatFlash = 0.08;
