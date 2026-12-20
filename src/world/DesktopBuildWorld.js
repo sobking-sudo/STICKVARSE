@@ -40,12 +40,13 @@ export class DesktopBuildWorld {
     this.columns=1;
     this.blocks=new Map();
     this.buildHistory=[];
+    this.actionHistory=[];
     this.buildReservations=new Map();
     this.revision=0;
     this.creativeUnlocked=false;
     this.carrierId=null;
     this.unlockedAt=0;
-    this.storageKey="stickverse.desktop-builds.v4";
+    this.storageKey="stickverse.desktop-builds.v5";
     this.load();
     if(this.creativeUnlocked) document.querySelector("#minecraftArtifact")?.classList.add("minecraft-picked-up");
   }
@@ -53,9 +54,10 @@ export class DesktopBuildWorld {
   load() {
     try {
       const saved=JSON.parse(localStorage.getItem(this.storageKey)||"null");
-      if (!saved || saved.version!==4) return;
+      if (!saved || saved.version!==5) return;
       if (Array.isArray(saved.blocks)) this.blocks=new Map(saved.blocks);
       if (Array.isArray(saved.buildHistory)) this.buildHistory=saved.buildHistory.slice(-30);
+      if (Array.isArray(saved.actionHistory)) this.actionHistory=saved.actionHistory.slice(-80);
       this.creativeUnlocked=!!saved.creativeUnlocked;
       this.carrierId=saved.carrierId||null;
       this.revision=this.blocks.size;
@@ -70,9 +72,10 @@ export class DesktopBuildWorld {
   save() {
     try {
       localStorage.setItem(this.storageKey,JSON.stringify({
-        version:4,
+        version:5,
         blocks:Array.from(this.blocks.entries()),
         buildHistory:this.buildHistory.slice(-30),
+        actionHistory:this.actionHistory.slice(-80),
         creativeUnlocked:this.creativeUnlocked,
         carrierId:this.carrierId
       }));
@@ -121,8 +124,40 @@ export class DesktopBuildWorld {
     const entry={owner,structure,time:Number(time.toFixed(1)),id:owner+"-"+this.buildHistory.length+"-"+Math.round(time*10)};
     this.buildHistory.push(entry);
     this.buildHistory=this.buildHistory.slice(-30);
+    this.actionHistory.push({kind:"build",owner,detail:structure,time:Number(time.toFixed(1))});
+    this.actionHistory=this.actionHistory.slice(-80);
     this.save();
     return entry;
+  }
+
+  recordBreak(owner,block,reason="remodel",time=0) {
+    const entry={kind:"break",owner,type:block?.type||"block",reason,time:Number(time.toFixed(1))};
+    this.actionHistory.push(entry);
+    this.actionHistory=this.actionHistory.slice(-80);
+    this.save();
+    return entry;
+  }
+
+  ownedBlocks(owner) {
+    return Array.from(this.blocks.values())
+      .filter(block=>block.owner===owner)
+      .sort((a,b)=>(a.placedAt||0)-(b.placedAt||0));
+  }
+
+  blockAtScreen(x,y) {
+    const gx=this.screenToGridX(x);
+    const gy=this.screenToGridY(y);
+    return this.getBlock(gx,gy);
+  }
+
+  screenToGridY(y) {
+    return Math.floor((this.floorY-y)/this.tile);
+  }
+
+  placeAtScreen(x,y,type,owner="mouse") {
+    const gx=this.screenToGridX(x);
+    const gy=this.screenToGridY(y);
+    return this.place(gx,gy,type,owner);
   }
 
   gridCenterX(x) { return 12 + (x+0.5)*this.tile; }
@@ -131,10 +166,69 @@ export class DesktopBuildWorld {
   hasBlock(x,y) { return this.blocks.has(keyOf(x,y)); }
   getBlock(x,y) { return this.blocks.get(keyOf(x,y))||null; }
 
+  proceduralBlueprint(agent,variation) {
+    const cells=[];
+    const put=(x,y,type)=>cells.push({x,y,type});
+    const palettes={
+      "second-coming":["planks","wood","glass","brick","gold"],
+      blue:["wood","leaves","planks","glass","grass"],
+      green:["wood","planks","stone","gold","leaves"],
+      yellow:["yellow","red","green","blue","purple"],
+      red:["brick","red","stone","obsidian","gold"],
+      purple:["purple","diamond","glass","obsidian","blue"],
+      "king-orange":["obsidian","gold","stone","planks","diamond"]
+    };
+    const palette=palettes[agent.id]||palettes["second-coming"];
+    const seed=(variation*13+agent.id.length*7)%5;
+    const base=palette[seed];
+    const accent=palette[(seed+2)%palette.length];
+    const shape=(variation+agent.id.length)%5;
+    const width=6+(variation%3);
+
+    if(shape===0) {
+      for(let x=0;x<width;x++) {
+        const height=2+((x+variation)%4);
+        for(let y=0;y<height;y++) put(x,y,y===height-1?accent:base);
+      }
+      for(let x=1;x<width-1;x+=2) put(x,5,accent);
+      return {name:"PIXEL STAIRCASE",cells};
+    }
+    if(shape===1) {
+      for(let y=0;y<5;y++) { put(0,y,base); put(width-1,y,base); }
+      for(let x=0;x<width;x++) put(x,5,accent);
+      for(let x=0;x<width;x+=2) put(x,0,accent);
+      put(Math.floor(width/2),3,"gold");
+      return {name:"PIXEL ARCH",cells};
+    }
+    if(shape===2) {
+      for(let x=0;x<width+2;x++) put(x,0,base);
+      for(const x of [1,width]) for(let y=1;y<5;y++) put(x,y,accent);
+      for(let x=2;x<width;x++) put(x,4,x%2?base:accent);
+      return {name:"SKY WALKWAY",cells};
+    }
+    if(shape===3) {
+      for(let y=0;y<7;y++) {
+        const half=Math.max(1,Math.floor((width-1)*(1-y/9)*0.5));
+        for(let x=half;x<width-half;x++) put(x,y,y===6?accent:base);
+      }
+      put(Math.floor(width/2),7,"gold");
+      return {name:"PIXEL DOME",cells};
+    }
+    for(let y=0;y<6;y++) put(Math.floor(width/2),y,base);
+    for(let x=0;x<width;x++) {
+      const height=1+((x*3+variation)%4);
+      put(x,height,accent);
+    }
+    for(let y=2;y<5;y++) put(1,y,"glass");
+    return {name:"LIGHT TOWER",cells};
+  }
+
   blueprintFor(agent,variation=0) {
     const id=agent.id;
     const cells=[];
     const put=(x,y,type)=>cells.push({x,y,type});
+
+    if(variation>=2) return this.proceduralBlueprint(agent,variation);
 
     if(variation>0) {
       if(id==="second-coming") {
@@ -322,7 +416,7 @@ export class DesktopBuildWorld {
 
   place(x,y,type,owner) {
     if(!BLOCKS[type]||x<0||x>=this.columns||y<0||y>22||this.hasBlock(x,y)) return false;
-    this.blocks.set(keyOf(x,y),{x,y,type,owner});
+    this.blocks.set(keyOf(x,y),{x,y,type,owner,placedAt:Date.now(),sequence:this.revision+1});
     this.revision++;
     if(this.revision%3===0) this.save();
     return true;
@@ -380,84 +474,101 @@ export class DesktopBuildWorld {
     }));
   }
 
-  drawBlock(ctx,screenX,screenY,type,size=this.tile) {
+  drawBlock(ctx,screenX,screenY,type,size=this.tile,highlight=false) {
     const palette=BLOCKS[type]||BLOCKS.planks;
-    const half=size*0.5, depth=Math.max(4,size*0.24);
-    const left=screenX-half, right=screenX+half;
-    const top=screenY-half, bottom=screenY+half;
+    const left=Math.round(screenX-size*0.5);
+    const top=Math.round(screenY-size*0.5);
+    const pixel=Math.max(2,Math.round(size/7));
 
     ctx.save();
-    ctx.shadowColor="rgba(0,0,0,0.27)";
-    ctx.shadowBlur=4;
-    ctx.shadowOffsetY=2;
-
-    // Front, right side, then top: a crisp, dimensional Minecraft-style cube.
+    ctx.imageSmoothingEnabled=false;
     ctx.fillStyle=palette.front;
-    ctx.fillRect(left,top+depth,size,size-depth);
-    ctx.shadowColor="transparent";
-    ctx.fillStyle=palette.side;
-    ctx.beginPath();
-    ctx.moveTo(right,top+depth);
-    ctx.lineTo(right+depth,top);
-    ctx.lineTo(right+depth,bottom-depth);
-    ctx.lineTo(right,bottom);
-    ctx.closePath();
-    ctx.fill();
+    ctx.fillRect(left,top,size,size);
 
-    ctx.fillStyle=palette.top;
-    ctx.beginPath();
-    ctx.moveTo(left,top+depth);
-    ctx.lineTo(left+depth,top);
-    ctx.lineTo(right+depth,top);
-    ctx.lineTo(right,top+depth);
-    ctx.closePath();
-    ctx.fill();
-
-    // Per-block material details make the blocks read clearly at desktop scale.
-    ctx.strokeStyle="rgba(18,26,33,0.35)";
-    ctx.lineWidth=1;
-    ctx.strokeRect(left+0.5,top+depth+0.5,size-1,size-depth-1);
-
-    if(type==="planks"||type==="wood") {
-      ctx.strokeStyle="rgba(45,28,16,0.35)";
-      for(let y=1;y<4;y++) {
-        const py=top+depth+y*(size-depth)/4;
-        ctx.beginPath(); ctx.moveTo(left+2,py); ctx.lineTo(right-2,py); ctx.stroke();
+    // Flat, front-facing pixel art: no perspective faces or isometric depth.
+    if(type==="grass") {
+      ctx.fillStyle="#91c85a";
+      ctx.fillRect(left,top,size,pixel*2);
+      ctx.fillStyle="#5b913f";
+      ctx.fillRect(left,top+pixel*2,size,pixel);
+      ctx.fillStyle="#815637";
+      ctx.fillRect(left,top+pixel*3,size,size-pixel*3);
+      ctx.fillStyle="#6a452f";
+      ctx.fillRect(left+pixel,top+pixel*4,pixel,pixel);
+      ctx.fillRect(left+pixel*5,top+pixel*5,pixel,pixel);
+    } else if(type==="wood") {
+      ctx.fillStyle="#c18a53";
+      for(let i=1;i<6;i+=2) ctx.fillRect(left+pixel*i,top+pixel,pixel,size-pixel*2);
+      ctx.fillStyle="#654225";
+      ctx.fillRect(left+pixel*3,top+pixel*2,pixel,pixel*3);
+    } else if(type==="planks") {
+      ctx.fillStyle="#e2bc7d";
+      for(let row=1;row<7;row+=2) {
+        const yy=top+pixel*row;
+        ctx.fillRect(left,yy,size,pixel>2?1:pixel);
       }
-      if(type==="wood") {
-        ctx.fillStyle="rgba(35,23,14,0.35)";
-        ctx.beginPath(); ctx.ellipse(screenX,screenY,3,5,0,0,Math.PI*2); ctx.fill();
-      }
+      ctx.fillStyle="#805b37";
+      ctx.fillRect(left+pixel*2,top+pixel*2,pixel,pixel);
+      ctx.fillRect(left+pixel*5,top+pixel*5,pixel,pixel);
+    } else if(type==="leaves") {
+      ctx.fillStyle="#86c976";
+      ctx.fillRect(left+pixel,top+pixel,pixel*2,pixel);
+      ctx.fillRect(left+pixel*4,top+pixel*2,pixel*2,pixel);
+      ctx.fillRect(left+pixel*2,top+pixel*4,pixel*2,pixel);
+      ctx.fillStyle="#2f7044";
+      ctx.fillRect(left+pixel*5,top+pixel*5,pixel,pixel);
+    } else if(type==="stone"||type==="dirt"||type==="obsidian") {
+      const dots=type==="stone"?["#aeb7bf","#5e6871"]:type==="dirt"?["#b47a4c","#6e482e"]:["#696180","#242039"];
+      ctx.fillStyle=dots[0];
+      ctx.fillRect(left+pixel,top+pixel,pixel,pixel);
+      ctx.fillRect(left+pixel*4,top+pixel*3,pixel,pixel);
+      ctx.fillStyle=dots[1];
+      ctx.fillRect(left+pixel*2,top+pixel*5,pixel,pixel);
+      ctx.fillRect(left+pixel*5,top+pixel*2,pixel,pixel);
     } else if(type==="brick") {
-      ctx.strokeStyle="rgba(68,32,30,0.48)";
-      ctx.beginPath(); ctx.moveTo(left,screenY); ctx.lineTo(right,screenY); ctx.moveTo(screenX,top+depth); ctx.lineTo(screenX,screenY); ctx.stroke();
+      ctx.fillStyle="#e39a87";
+      for(let row=0;row<3;row++) {
+        const yy=top+pixel*(row*2+1);
+        ctx.fillRect(left,yy,size,pixel>2?1:pixel);
+      }
+      ctx.fillStyle="#733e39";
+      ctx.fillRect(left+pixel*3,top,pixel, pixel*2);
+      ctx.fillRect(left+pixel,top+pixel*2,pixel,pixel*2);
+      ctx.fillRect(left+pixel*5,top+pixel*2,pixel,pixel*2);
     } else if(type==="glass") {
-      ctx.strokeStyle="rgba(236,252,255,0.85)";
-      ctx.lineWidth=2;
-      ctx.beginPath(); ctx.moveTo(left+4,top+depth+4); ctx.lineTo(left+size*0.42,top+depth+4); ctx.stroke();
-    } else if(type==="grass"||type==="leaves") {
-      ctx.fillStyle=palette.detail;
-      ctx.fillRect(left+4,top+depth+4,3,3);
-      ctx.fillRect(left+size-8,top+depth+size*0.55,2,3);
-      ctx.fillRect(left+size*0.55,top+depth+size*0.72,3,2);
+      ctx.fillStyle="#d8f6ff";
+      ctx.fillRect(left+pixel,top+pixel,size-pixel*2,pixel);
+      ctx.fillRect(left+pixel,top+pixel,pixel,size-pixel*2);
+      ctx.fillStyle="rgba(255,255,255,0.34)";
+      ctx.fillRect(left+pixel*3,top+pixel*3,pixel*2,pixel*2);
+    } else if(type==="gold") {
+      ctx.fillStyle="#ffe48c";
+      ctx.fillRect(left+pixel,top+pixel,size-pixel*2,pixel);
+      ctx.fillRect(left+pixel,top+pixel*2,pixel,size-pixel*3);
+      ctx.fillStyle="#9b6c25";
+      ctx.fillRect(left+pixel*4,top+pixel*4,pixel*2,pixel*2);
+    } else if(type==="diamond") {
+      ctx.fillStyle="#c5fff6";
+      ctx.fillRect(left+pixel,top+pixel,pixel*2,pixel);
+      ctx.fillRect(left+pixel*3,top+pixel*2,pixel*2,pixel*2);
+      ctx.fillStyle="#168c8d";
+      ctx.fillRect(left+pixel*2,top+pixel*5,pixel*3,pixel);
     } else {
       ctx.fillStyle=palette.detail;
-      ctx.globalAlpha=0.45;
-      ctx.fillRect(left+4,top+depth+5,3,3);
-      ctx.fillRect(left+size-8,top+depth+size*0.6,2,2);
-      ctx.globalAlpha=1;
+      ctx.fillRect(left+pixel,top+pixel,pixel*2,pixel*2);
+      ctx.fillStyle=palette.side;
+      ctx.fillRect(left+pixel*4,top+pixel*4,pixel*2,pixel*2);
     }
 
-    ctx.strokeStyle="rgba(255,255,255,0.35)";
-    ctx.lineWidth=1;
-    ctx.beginPath();
-    ctx.moveTo(left+1,top+depth+1);
-    ctx.lineTo(left+depth+1,top+1);
-    ctx.lineTo(right+depth-1,top+1);
-    ctx.stroke();
+    ctx.strokeStyle=highlight?"#fff5bf":"rgba(20,28,36,0.72)";
+    ctx.lineWidth=highlight?2:1;
+    ctx.strokeRect(left+0.5,top+0.5,size-1,size-1);
+    if(highlight) {
+      ctx.strokeStyle="rgba(255,255,255,0.7)";
+      ctx.strokeRect(left+3.5,top+3.5,size-7,size-7);
+    }
     ctx.restore();
   }
-
   render(ctx) {
     const sorted=Array.from(this.blocks.values()).sort((a,b)=>b.y-a.y||a.x-b.x);
     for(const block of sorted) {
