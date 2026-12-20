@@ -1,14 +1,75 @@
-export class GoalSystem{
-choose(agent,p,emotions,memory,learning,world){const t=agent.definition.traits;const options=[];
-const add=(type,title,reason,score,extra={})=>{let value=score+learning.bias(type);if(memory.recentlyRepeated(type,world.time,11))value-=.22;options.push({type,title,reason,score:value,elapsed:0,phase:"travel",phaseTime:0,...extra});};
-if(agent.energy<.78)add("rest","Recover energy","My energy is getting low; a quiet moment will help.",(1-agent.energy)*1.45+t.caution*.16);
-if(p.nearestNeighbor&&t.sociability>.35){const other=p.nearestNeighbor.agent;const link=agent.brain.relationships.get(other.id);add("socialize","Connect with "+other.definition.name,"I want to understand what "+other.definition.name+" is doing.",t.sociability*.42+(1-emotions.belonging)*.38+(1-link.familiarity)*.18,{targetId:other.id});}
-const unknown=p.landmarks.find(item=>!memory.hasVisited(item.id));
-if(unknown)add("investigate","Investigate "+unknown.name,"I have not fully explored this place yet.",t.curiosity*.48+emotions.curiosity*.32+.2,{landmarkId:unknown.id});
-const bench=world.getLandmark("workbench");
-if(bench&&t.creativity+t.inventiveness>1.12)add("create","Experiment at the workbench","I have an idea worth testing.",t.creativity*.34+t.inventiveness*.42+.12,{landmarkId:bench.id});
-if(t.protectiveness>.68)add("guard","Check on the group","I should keep an eye on how everyone is doing.",t.protectiveness*.58+emotions.belonging*.12);
-if(p.nearestNeighbor&&t.competitiveness>.68&&p.nearestNeighbor.distance<420)add("challenge","Challenge "+p.nearestNeighbor.agent.definition.name,"A friendly challenge could test what I can do.",t.competitiveness*.53+emotions.confidence*.18,{targetId:p.nearestNeighbor.agent.id});
-add("explore","Explore somewhere new","There may be something interesting beyond what I know.",.28+t.curiosity*.28+(1-emotions.joy)*.08,{targetX:world.randomExplorePoint(agent)});
-options.sort((a,b)=>b.score-a.score);return options[0];}
+import { DecisionEngine } from "./DecisionEngine.js";
+
+export class GoalSystem {
+  constructor() {
+    this.decisionEngine = new DecisionEngine();
+    this.lastDecision = null;
+  }
+
+  choose(agent, perception, emotions, memory, learning, world) {
+    const traits = agent.definition.traits;
+    const candidates = [];
+    const add = (type, title, reason, baseScore, extra = {}) => {
+      candidates.push({
+        type, title, reason, baseScore,
+        elapsed: 0, phase: "travel", phaseTime: 0, ...extra
+      });
+    };
+
+    if (agent.energy < 0.84) {
+      add("rest", "Recover energy", "My energy is getting low; a quiet moment will help.", (1 - agent.energy) * 1.35 + traits.caution * 0.12);
+    }
+
+    if (perception.nearestNeighbor && traits.sociability > 0.28) {
+      const other = perception.nearestNeighbor.agent;
+      const link = agent.brain.relationships.get(other.id);
+      add("socialize", "Connect with " + other.definition.name,
+        "I want to understand what " + other.definition.name + " is doing.",
+        traits.sociability * 0.36 + (1 - emotions.belonging) * 0.34 + (1 - link.familiarity) * 0.16,
+        { targetId: other.id });
+    }
+
+    const unknown = perception.landmarks.find(item => !memory.hasVisited(item.id));
+    if (unknown) {
+      add("investigate", "Investigate " + unknown.name,
+        "I have not fully explored this place yet.",
+        traits.curiosity * 0.42 + emotions.curiosity * 0.30 + 0.18,
+        { landmarkId: unknown.id, targetX: unknown.x });
+    }
+
+    const bench = world.getLandmark("workbench");
+    if (bench && traits.creativity + traits.inventiveness > 1.0) {
+      add("create", "Experiment at the workbench",
+        "I have an idea worth testing.",
+        traits.creativity * 0.30 + traits.inventiveness * 0.38 + 0.12,
+        { landmarkId: bench.id, targetX: bench.x });
+    }
+
+    if (traits.protectiveness > 0.58) {
+      add("guard", "Check on the group",
+        "I should keep an eye on how everyone is doing.",
+        traits.protectiveness * 0.48 + emotions.belonging * 0.16);
+    }
+
+    if (perception.nearestNeighbor && traits.competitiveness > 0.58 && perception.nearestNeighbor.distance < 460) {
+      add("challenge", "Challenge " + perception.nearestNeighbor.agent.definition.name,
+        "A friendly challenge could test what I can do.",
+        traits.competitiveness * 0.43 + emotions.confidence * 0.18,
+        { targetId: perception.nearestNeighbor.agent.id });
+    }
+
+    add("explore", "Explore somewhere new",
+      "There may be something interesting beyond what I know.",
+      0.24 + traits.curiosity * 0.26 + (1 - emotions.joy) * 0.08,
+      { targetX: world.randomExplorePoint(agent) });
+
+    const result = this.decisionEngine.evaluate(agent, candidates, {
+      emotions, memory, learning, world
+    });
+    this.lastDecision = result;
+    return result.chosen || {
+      type: "rest", title: "Take a moment", reason: "I need a moment to decide.",
+      elapsed: 0, phaseTime: 0
+    };
+  }
 }
