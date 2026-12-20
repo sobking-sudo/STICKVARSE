@@ -364,7 +364,7 @@ export class DesktopCreativeMind {
     this.save();
   }
 
-  chooseDemolitionGoal(agent,state,world,time) {
+  chooseDemolitionGoal(agent,state,world,time,storyWorld) {
     const own=world.ownedBlocks(agent.id);
     if(own.length<10) return false;
     const count=Math.min(6,Math.max(3,Math.floor(own.length*0.18)));
@@ -423,7 +423,7 @@ export class DesktopCreativeMind {
     }
   }
 
-  chooseNextAction(agent,state,actors,world,time) {
+  chooseNextAction(agent,state,actors,world,time,storyWorld) {
     if(this.buildsCompleted===0) {
       this.chooseBuildGoal(agent,state,world,time);
       return;
@@ -432,7 +432,7 @@ export class DesktopCreativeMind {
     const ownBlocks=world.ownedBlocks(agent.id);
     const needsRemodel=this.buildsCompleted>=2&&
       this.demolitionsCompleted<Math.floor(this.buildsCompleted/2)&&ownBlocks.length>=10;
-    if(needsRemodel&&this.chooseDemolitionGoal(agent,state,world,time)) return;
+    if(needsRemodel&&this.chooseDemolitionGoal(agent,state,world,time,storyWorld)) return;
 
     const mouse=world.mouse;
     const traits=agent.definition.traits;
@@ -595,7 +595,7 @@ export class DesktopCreativeMind {
           return;
         }
       }
-      this.chooseNextAction(agent,state,actors,world,storyWorld?.time||0);
+      this.chooseNextAction(agent,state,actors,world,storyWorld?.time||0,storyWorld);
     }
 
     if(this.goal?.type==="build") {
