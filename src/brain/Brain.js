@@ -5,6 +5,7 @@ import { Perception } from "./Perception.js";
 import { Learning } from "./Learning.js";
 import { GoalSystem } from "./GoalSystem.js";
 import { Planner } from "./Planner.js";
+import { WorldModel } from "./WorldModel.js";
 
 export class Brain {
   constructor(agent) {
@@ -16,6 +17,8 @@ export class Brain {
     this.learning = new Learning(agent.id);
     this.goals = new GoalSystem();
     this.planner = new Planner();
+    this.worldModel = new WorldModel(agent.id);
+    this.lastUnderstanding = null;
     this.activeGoal = null;
     this.lastIntent = { mode: "think", targetX: agent.x, text: "I am observing the world." };
     this.userCommand = null;
@@ -69,6 +72,7 @@ export class Brain {
     const agent = this.agent;
     const observation = this.perception.sample(agent, world);
     this.lastObservation = observation;
+    this.lastUnderstanding = this.worldModel.observe(agent, world, observation);
 
     for (const neighbor of observation.neighbors) {
       if (this.memory.markAgentSeen(neighbor.agent.id, neighbor.agent.definition.name, world.time)) {
@@ -79,7 +83,7 @@ export class Brain {
       this.memory.markLandmarkSeen(landmark, world.time);
     }
 
-    this.emotions.update(agent, observation, dt);
+    this.emotions.update(agent, observation, dt, this.lastUnderstanding);
     this.replanCooldown = Math.max(0, this.replanCooldown - dt);
 
     if (this.userCommand && world.time < this.userCommand.expires) {
@@ -124,6 +128,7 @@ export class Brain {
     return {
       mood: this.emotions.mood,
       emotions: this.emotions,
+      understanding: this.lastUnderstanding,
       goal: this.activeGoal,
       memories: this.memory.recall(5),
       relationships: this.relationships.strongestLinks(3),
