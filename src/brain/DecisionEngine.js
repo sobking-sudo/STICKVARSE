@@ -20,6 +20,8 @@ export class DecisionEngine {
       const energyPenalty = candidate.type === "explore" || candidate.type === "challenge"
         ? (1 - agent.energy) * 0.22
         : 0;
+      const forecast = this.forecast(candidate, agent, context);
+      const predictedValue = forecast.successProbability * 0.12 - forecast.effort * 0.045 - forecast.risk * 0.035;
 
       const score =
         candidate.baseScore * 0.30 +
@@ -27,7 +29,8 @@ export class DecisionEngine {
         emotionalFit * 0.18 +
         novelty * 0.12 +
         socialFit * 0.08 +
-        learnedPreference * 0.09 -
+        learnedPreference * 0.09 +
+        predictedValue -
         repetitionPenalty -
         distancePenalty -
         energyPenalty;
@@ -46,6 +49,7 @@ export class DecisionEngine {
           novelty: Number(novelty.toFixed(2)),
           socialFit: Number(socialFit.toFixed(2)),
           learnedPreference: Number(learnedPreference.toFixed(2)),
+          forecast,
           explanation
         }
       };
@@ -53,6 +57,25 @@ export class DecisionEngine {
 
     ranked.sort((a, b) => b.score - a.score);
     return { chosen: ranked[0] || null, alternatives: ranked.slice(1, 4) };
+  }
+
+  forecast(goal, agent, context) {
+    const distance = goal.targetX != null ? Math.abs(goal.targetX - agent.x) : 120;
+    const effort = Math.min(1, distance / 900 + (goal.type === "challenge" ? 0.22 : 0.08));
+    const energyFactor = 0.55 + agent.energy * 0.45;
+    const noveltyFactor = goal.landmarkId && !context.memory.hasVisited(goal.landmarkId) ? 0.08 : 0;
+    const relationship = goal.targetId ? agent.brain.relationships.get(goal.targetId) : null;
+    const socialRisk = relationship ? relationship.rivalry * 0.35 + (1 - relationship.trust) * 0.12 : 0.08;
+    const successProbability = Math.max(0.12, Math.min(0.96,
+      0.72 * energyFactor + noveltyFactor - effort * 0.22 - socialRisk
+    ));
+    const risk = Math.max(0, Math.min(1, socialRisk + (goal.type === "challenge" ? 0.18 : 0.02)));
+    return {
+      successProbability: Number(successProbability.toFixed(2)),
+      effort: Number(effort.toFixed(2)),
+      risk: Number(risk.toFixed(2)),
+      expectedOutcome: successProbability > 0.72 ? "likely positive" : successProbability > 0.48 ? "uncertain" : "difficult"
+    };
   }
 
   traitFit(goal, traits) {
