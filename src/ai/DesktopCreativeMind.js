@@ -1,15 +1,15 @@
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
-const approach=(value,target,amount)=>value+(target-value)*Math.min(1,amount);
 
 export class DesktopCreativeMind {
   constructor(agent) {
     this.agent=agent;
-    this.storageKey="stickverse.desktop-mind.v2."+agent.id;
+    this.storageKey="stickverse.desktop-mind.v3."+agent.id;
     this.memories=[];
     this.buildsCompleted=0;
+    this.observedBuilds=new Set();
+    this.blockExperimentDone=false;
     this.goal=null;
-    this.thinkTimer=0.8+Math.random()*0.8;
-    this.actionClock=0;
+    this.thinkTimer=0.9+Math.random()*0.6;
     this.load();
     agent.desktopMind=this;
   }
@@ -17,19 +17,25 @@ export class DesktopCreativeMind {
   load() {
     try {
       const saved=JSON.parse(localStorage.getItem(this.storageKey)||"null");
-      if(saved&&Array.isArray(saved.memories)) this.memories=saved.memories.slice(-40);
+      if(saved&&Array.isArray(saved.memories)) this.memories=saved.memories.slice(-50);
       if(saved&&Number.isFinite(saved.buildsCompleted)) this.buildsCompleted=saved.buildsCompleted;
+      if(saved&&Array.isArray(saved.observedBuilds)) this.observedBuilds=new Set(saved.observedBuilds);
+      this.blockExperimentDone=!!saved?.blockExperimentDone;
     } catch(error) {
       this.memories=[];
       this.buildsCompleted=0;
+      this.observedBuilds=new Set();
+      this.blockExperimentDone=false;
     }
   }
 
   save() {
     try {
       localStorage.setItem(this.storageKey,JSON.stringify({
-        memories:this.memories.slice(-40),
-        buildsCompleted:this.buildsCompleted
+        memories:this.memories.slice(-50),
+        buildsCompleted:this.buildsCompleted,
+        observedBuilds:Array.from(this.observedBuilds).slice(-40),
+        blockExperimentDone:this.blockExperimentDone
       }));
     } catch(error) {
       // The character still remembers actions for this session.
@@ -38,7 +44,7 @@ export class DesktopCreativeMind {
 
   remember(kind,detail,time=0) {
     this.memories.push({kind,detail,time:Number(time.toFixed(1))});
-    this.memories=this.memories.slice(-40);
+    this.memories=this.memories.slice(-50);
     this.save();
   }
 
@@ -49,6 +55,20 @@ export class DesktopCreativeMind {
     if(state.moveDir) state.facing=state.moveDir;
     state.gesture=state.moveDir?"walk":"idle";
     state.label=label;
+  }
+
+  observeOtherBuilds(agent,actors,world,time) {
+    for(const build of world.buildHistory||[]) {
+      if(build.owner===agent.id||this.observedBuilds.has(build.id)) continue;
+      this.observedBuilds.add(build.id);
+      const builder=actors.find(actor=>actor.id===build.owner);
+      const name=builder?.name||builder?.definition?.name||"another character";
+      this.remember(
+        "inspiration",
+        "I noticed "+name+"'s "+build.structure.toLowerCase()+" and saved the idea for a future design.",
+        time
+      );
+    }
   }
 
   reachMinecraftIcon(agent,state,world,layout,storyWorld) {
@@ -66,30 +86,30 @@ export class DesktopCreativeMind {
 
     if(onDesktopFloor) {
       this.moveToward(state,icon.centerX,"MINECRAFT ICON");
-      if(Math.abs(state.x-icon.centerX)<27 && Math.abs(state.y-layout.floorY)<9) {
-        if(world.activateCreative(agent.id,storyWorld?.time||0)) {
-          state.carryingCube=true;
-          state.hasCreativePower=true;
-          state.gesture="lift";
-          state.gestureTime=1.25;
-          state.label="CREATIVE MODE!";
-          this.remember("discovery","Picked up the Minecraft icon and unlocked Creative Mode.",storyWorld?.time||0);
-          storyWorld?.emit("creative",agent.definition.name+" picked up the Minecraft icon. Creative Mode is now active!",agent.id);
-        }
+      const reachedIcon=Math.abs(state.x-icon.centerX)<27 &&
+        Math.abs(state.y-icon.bottom)<13;
+      if(reachedIcon&&world.activateCreative(agent.id,storyWorld?.time||0)) {
+        state.carryingCube=true;
+        state.hasCreativePower=true;
+        state.gesture="lift";
+        state.gestureTime=1.25;
+        state.label="CREATIVE MODE!";
+        this.remember("discovery","I picked up the Minecraft desktop icon and unlocked Creative Mode.",storyWorld?.time||0);
+        storyWorld?.emit("creative",agent.definition.name+" picked up Minecraft. Creative Mode is now active!",agent.id);
       }
       return;
     }
 
     if(state.grounded) {
       const exitX=state.x<windowRect.left+windowRect.width*0.5
-        ? windowRect.left-32
-        : windowRect.right+32;
+        ?windowRect.left-32
+        :windowRect.right+32;
       this.moveToward(state,clamp(exitX,20,world.width-20),"LEAVING THE WINDOW");
       return;
     }
 
     if(outsideWindow) {
-      this.moveToward(state,icon.centerX,"DROPPING TO TASKBAR");
+      this.moveToward(state,icon.centerX,"DROPPING TO MINECRAFT");
     } else {
       state.moveDir=0;
       state.gesture="fall";
@@ -97,17 +117,97 @@ export class DesktopCreativeMind {
     }
   }
 
-  chooseBuildGoal(agent,state,world,time) {
-    const blueprint=world.blueprintFor(agent);
-    const anchor=world.findAnchor(state.x,blueprint.cells);
+  startBlockExperiment(agent,state,world,time) {
+    const anchor=world.findAnchor(state.x,[{x:0,y:0,type:"grass"}]);
     if(anchor===null) {
-      this.goal={type:"showcase",elapsed:0};
-      this.remember("reflection","There is no empty desktop space for my next creation.",time);
+      this.blockExperimentDone=true;
+      this.save();
       return;
     }
-    const minX=anchor;
+    this.goal={
+      type:"experiment",
+      phase:"place",
+      x:anchor,
+      y:0,
+      progress:0,
+      elapsed:0
+    };
+    this.remember("idea","I want to test whether I can place and break a Minecraft block on the desktop.",time);
+  }
+
+  stepBlockExperiment(agent,state,world,dt,storyWorld) {
+    const goal=this.goal;
+    const x=world.gridCenterX(goal.x);
+    const y=world.gridCenterY(goal.y);
+    goal.elapsed+=dt;
+    state.moveDir=0;
+    state.targetX=state.x;
+
+    if(goal.phase==="place") {
+      state.gesture="build";
+      state.label="TESTING BLOCK PLACEMENT";
+      state.buildTarget={x,y,type:"grass",progress:Math.min(1,goal.progress/0.42)};
+      goal.progress+=dt;
+      if(goal.progress>=0.42) {
+        if(world.place(goal.x,goal.y,"grass",agent.id)) {
+          state.buildPulse={x,y,time:0.5,type:"grass"};
+          goal.phase="inspect";
+          goal.progress=0;
+          this.remember("experiment","Placed my first block directly on the Windows desktop.",storyWorld?.time||0);
+          storyWorld?.emit("creative",agent.definition.name+" tested placing a block on the desktop.",agent.id);
+        } else {
+          this.blockExperimentDone=true;
+          this.goal=null;
+          this.thinkTimer=0.6;
+          this.save();
+        }
+      }
+      return;
+    }
+
+    if(goal.phase==="inspect") {
+      state.gesture="inspect";
+      state.label="LOOKING AT THE BLOCK";
+      goal.progress+=dt;
+      if(goal.progress>0.55) {
+        goal.phase="break";
+        goal.progress=0;
+      }
+      return;
+    }
+
+    if(goal.phase==="break") {
+      state.gesture="break";
+      state.label="BREAKING THE BLOCK";
+      state.breakTarget={x,y,type:"grass",progress:Math.min(1,goal.progress/0.62)};
+      goal.progress+=dt;
+      if(goal.progress>=0.62) {
+        const removed=world.remove(goal.x,goal.y);
+        if(removed) {
+          state.buildPulse={x,y,time:0.5,type:"grass"};
+          this.remember("experiment","Broke the test block and learned that desktop blocks can be placed and removed.",storyWorld?.time||0);
+          storyWorld?.emit("creative",agent.definition.name+" tested breaking a desktop block.",agent.id);
+        }
+        state.breakTarget=null;
+        this.blockExperimentDone=true;
+        this.goal=null;
+        this.thinkTimer=0.8;
+        this.save();
+      }
+    }
+  }
+
+  chooseBuildGoal(agent,state,world,time) {
+    const blueprint=world.blueprintFor(agent,this.buildsCompleted);
+    const anchor=world.findAnchor(state.x,blueprint.cells);
+    if(anchor===null) {
+      this.goal={type:"showcase",elapsed:0,duration:2.4};
+      this.remember("reflection","I could not find enough empty desktop space, so I will inspect the other creations.",time);
+      return;
+    }
+
     const maxX=anchor+Math.max(...blueprint.cells.map(cell=>cell.x));
-    const leftX=world.gridCenterX(minX)-world.tile*0.5-22;
+    const leftX=world.gridCenterX(anchor)-world.tile*0.5-22;
     const rightX=world.gridCenterX(maxX)+world.tile*0.5+22;
     const standX=Math.abs(state.x-leftX)<Math.abs(state.x-rightX)?leftX:rightX;
     this.goal={
@@ -120,7 +220,7 @@ export class DesktopCreativeMind {
       progress:0,
       elapsed:0
     };
-    this.remember("idea","I decided to build a "+blueprint.name.toLowerCase()+" directly on the desktop.",time);
+    this.remember("idea","I chose to create a "+blueprint.name.toLowerCase()+" directly on the Windows desktop.",time);
   }
 
   stepBuild(agent,state,world,dt,storyWorld) {
@@ -161,27 +261,30 @@ export class DesktopCreativeMind {
         storyWorld?.emit("building",agent.definition.name+" placed a "+cell.type+" block.",agent.id);
         goal.index+=1;
       } else {
-        this.remember("design","I adjusted my build because a block space was occupied.",storyWorld?.time||0);
+        this.remember("design","I changed the placement because that desktop space was already occupied.",storyWorld?.time||0);
+        goal.index+=1;
       }
       goal.progress=0;
     }
   }
 
   finishBuild(state,world,storyWorld) {
-    world.save();
+    const finishedName=this.goal.name;
+    world.recordBuild(this.agent.id,finishedName,storyWorld?.time||0);
     this.buildsCompleted+=1;
-    this.remember("success","Finished building my own desktop structure.",storyWorld?.time||0);
-    storyWorld?.emit("building",this.agent.definition.name+" finished the "+this.goal.name+".",this.agent.id);
+    this.remember("success","Finished my "+finishedName.toLowerCase()+" on the desktop.",storyWorld?.time||0);
+    storyWorld?.emit("building",this.agent.definition.name+" finished the "+finishedName+".",this.agent.id);
     state.gesture="celebrate";
     state.gestureTime=1.2;
     state.label="BUILD COMPLETE!";
-    this.goal={type:"showcase",elapsed:0};
-    this.thinkTimer=4.5+Math.random()*2.5;
+    this.goal={type:"showcase",elapsed:0,duration:2.6};
+    this.thinkTimer=5+Math.random()*3;
     this.save();
   }
 
   update(agent,state,actors,world,layout,dt,storyWorld) {
-    state.miningTarget=null;
+    state.buildTarget=null;
+    state.breakTarget=null;
     if(state.buildPulse) {
       state.buildPulse.time=Math.max(0,state.buildPulse.time-dt);
       if(state.buildPulse.time<=0) state.buildPulse=null;
@@ -195,6 +298,8 @@ export class DesktopCreativeMind {
       }
     }
 
+    this.observeOtherBuilds(agent,actors,world,storyWorld?.time||0);
+
     if(!world.creativeUnlocked) {
       this.reachMinecraftIcon(agent,state,world,layout,storyWorld);
       return;
@@ -202,12 +307,12 @@ export class DesktopCreativeMind {
 
     if(!state.hasCreativePower) {
       state.hasCreativePower=true;
-      this.remember("discovery","I saw the Minecraft icon activate and learned I can create blocks too.",storyWorld?.time||0);
+      this.remember("discovery","I saw Minecraft being picked up and learned I can create blocks too.",storyWorld?.time||0);
       if(agent.id!==world.carrierId) state.label="CREATIVE MODE!";
     }
     if(world.carrierId===agent.id) state.carryingCube=true;
 
-    // Characters first leave the application window, then build on the desktop surface.
+    // After acquiring the icon, characters leave the application and use the whole desktop.
     if(!state.grounded||state.platformId!=="desktop-floor") {
       if(state.grounded&&layout.appWindow) {
         const exitX=state.x<layout.appWindow.left+layout.appWindow.width*0.5
@@ -222,10 +327,17 @@ export class DesktopCreativeMind {
       return;
     }
 
+    if(agent.id===world.carrierId&&!this.blockExperimentDone&&!this.goal) {
+      this.startBlockExperiment(agent,state,world,storyWorld?.time||0);
+    }
+    if(this.goal?.type==="experiment") {
+      this.stepBlockExperiment(agent,state,world,dt,storyWorld);
+      return;
+    }
+
     this.thinkTimer-=dt;
     if(!this.goal&&this.thinkTimer<=0) {
-      if(this.buildsCompleted<1) this.chooseBuildGoal(agent,state,world,storyWorld?.time||0);
-      else this.goal={type:"showcase",elapsed:0};
+      this.chooseBuildGoal(agent,state,world,storyWorld?.time||0);
     }
 
     if(this.goal?.type==="build") {
@@ -238,14 +350,14 @@ export class DesktopCreativeMind {
       state.moveDir=0;
       state.gesture=agent.id==="green"?"wave":"celebrate";
       state.label="MY CREATION";
-      if(this.goal.elapsed>this.thinkTimer) {
+      if(this.goal.elapsed>this.goal.duration) {
         this.goal=null;
-        this.thinkTimer=8+Math.random()*7;
+        this.thinkTimer=7+Math.random()*6;
       }
       return;
     }
 
-    // Idle minds still observe one another and the desktop instead of wandering aimlessly.
+    // While planning the next project, characters inspect builds and visit one another.
     const others=actors.filter(other=>other.id!==state.id);
     const nearby=others.sort((a,b)=>Math.abs(a.x-state.x)-Math.abs(b.x-state.x))[0];
     if(nearby&&Math.abs(nearby.x-state.x)>52&&agent.definition.traits.sociability>0.58) {
@@ -254,15 +366,16 @@ export class DesktopCreativeMind {
     } else {
       state.moveDir=0;
       state.gesture="inspect";
-      state.label="LOOKING AT THE DESKTOP";
+      state.label="PLANNING A NEW CREATION";
     }
   }
 
   get summary() {
     return {
-      goal:this.goal?.type||"thinking",
+      goal:this.goal?.name||this.goal?.type||"thinking",
       buildsCompleted:this.buildsCompleted,
-      memories:this.memories.slice(-5)
+      memories:this.memories.slice(-5),
+      creativeMode:!!this.agent.hasCreativePower
     };
   }
 }
