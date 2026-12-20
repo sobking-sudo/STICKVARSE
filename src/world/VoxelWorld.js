@@ -57,6 +57,9 @@ export class VoxelWorld {
     this.columns = Math.max(12, Math.floor(stageRect.width / this.tile));
     this.originX = stageRect.left + (stageRect.width - this.columns * this.tile) / 2;
     this.floorY = floorY;
+    this.width = this.columns * this.tile;
+    this.leftBound = this.originX + 22;
+    this.rightBound = this.originX + this.width - 22;
 
     if (!this.loaded || this.blocks.size === 0) this.seed();
   }
@@ -67,22 +70,26 @@ export class VoxelWorld {
     const rightRock = Math.max(leftTree + 8, this.columns - 6);
 
     // A small side-view voxel landscape. Blocks are shared by every character.
-    for (let x = 0; x < this.columns; x += 1) {
-      this.set(leftTree + x, -99, "dirt"); // deterministic no-op outside the playable grid
-    }
+    const addTree = (x) => {
+      this.set(x, 0, "wood");
+      this.set(x, 1, "wood");
+      this.set(x - 1, 1, "leaves");
+      this.set(x + 1, 1, "leaves");
+      this.set(x - 1, 2, "leaves");
+      this.set(x + 1, 2, "leaves");
+    };
+    const addRock = (x) => {
+      this.set(x, 0, "stone");
+      this.set(x + 1, 0, "stone");
+      this.set(x, 1, "coal");
+      this.set(x - 1, 1, "stone");
+    };
 
-    this.set(leftTree, 0, "wood");
-    this.set(leftTree, 1, "wood");
-    this.set(leftTree - 1, 1, "leaves");
-    this.set(leftTree + 1, 1, "leaves");
-    this.set(leftTree - 1, 2, "leaves");
-    this.set(leftTree, 2, "leaves");
-    this.set(leftTree + 1, 2, "leaves");
-
-    this.set(rightRock, 0, "stone");
-    this.set(rightRock + 1, 0, "stone");
-    this.set(rightRock, 1, "coal");
-    this.set(rightRock - 1, 1, "stone");
+    addTree(leftTree);
+    addTree(Math.floor(this.columns * 0.31));
+    addTree(Math.floor(this.columns * 0.68));
+    addRock(rightRock);
+    addRock(Math.floor(this.columns * 0.52));
 
     const middle = Math.floor(this.columns / 2);
     this.set(middle - 4, 0, "dirt");
