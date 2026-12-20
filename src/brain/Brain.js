@@ -20,7 +20,8 @@ export class Brain {
     this.lastIntent = { mode: "think", targetX: agent.x, text: "I am observing the world." };
     this.userCommand = null;
     this.lastObservation = null;
-    this.decisionAlternatives = [];\n    this.replanCooldown = 0;
+    this.decisionAlternatives = [];
+    this.replanCooldown = 0;
   }
 
   issueUserCommand(x, worldTime) {
@@ -29,7 +30,13 @@ export class Brain {
     this.agent.world?.emit("instruction", this.agent.definition.name + " received a temporary movement instruction.");
   }
 
-  cancelGoal(world, reason = "I changed my plan after noticing something new.") {\n    if (this.activeGoal) this.memory.remember("reflection", reason, world.time);\n    this.activeGoal = null;\n    this.replanCooldown = 0;\n  }\n\n  finishGoal(world, result) {
+  cancelGoal(world, reason = "I changed my plan after noticing something new.") {
+    if (this.activeGoal) this.memory.remember("reflection", reason, world.time);
+    this.activeGoal = null;
+    this.replanCooldown = 0;
+  }
+
+  finishGoal(world, result) {
     const goal = this.activeGoal;
     if (!goal) return;
 
@@ -72,7 +79,8 @@ export class Brain {
       this.memory.markLandmarkSeen(landmark, world.time);
     }
 
-    this.emotions.update(agent, observation, dt);\n    this.replanCooldown = Math.max(0, this.replanCooldown - dt);
+    this.emotions.update(agent, observation, dt);
+    this.replanCooldown = Math.max(0, this.replanCooldown - dt);
 
     if (this.userCommand && world.time < this.userCommand.expires) {
       if (Math.abs(agent.x - this.userCommand.x) > 35) {
@@ -94,6 +102,8 @@ export class Brain {
       if (result.done) this.finishGoal(world, result);
       return this.lastIntent;
     }
+
+    if (this.replanCooldown > 0) return this.lastIntent;
 
     this.activeGoal = this.goals.choose(
       agent, observation, this.emotions, this.memory, this.learning, world
