@@ -367,8 +367,11 @@ export class VoxelMind {
 
     const phases = [
       { duration: 0.34, own: "windup", other: "guard", label: "FEINT" },
-      { duration: 0.17, own: "strike", other: "dodge", label: "QUICK EXCHANGE" },
-      { duration: 0.34, own: "recover", other: "stagger", label: "RESET" }
+      { duration: 0.17, own: "strike", other: "dodge", label: "QUICK STRIKE" },
+      { duration: 0.30, own: "recover", other: "stagger", label: "RESET" },
+      { duration: 0.28, own: "dodge", other: "windup", label: "COUNTER WINDUP" },
+      { duration: 0.17, own: "stagger", other: "strike", label: "COUNTER" },
+      { duration: 0.34, own: "recover", other: "recover", label: "RESET" }
     ];
     const phase = phases[goal.phase];
     state.moveDir = 0;
@@ -383,22 +386,26 @@ export class VoxelMind {
     opponent.facing = -state.facing;
 
     goal.phaseTime += dt;
-    if (goal.phase === 1 && !goal.hitApplied) {
+    if ((goal.phase === 1 || goal.phase === 4) && !goal.hitApplied) {
       goal.hitApplied = true;
       const direction = Math.sign(opponent.x - state.x) || 1;
-      opponent.vx += direction * 72;
-      opponent.combatFlash = 0.25;
-      state.combatFlash = 0.2;
-      this.remember("spar", "Completed a clean, non-lethal training exchange.", storyWorld?.time || 0);
+      if (goal.phase === 1) {
+        opponent.vx += direction * 72;
+        opponent.combatFlash = 0.25;
+        state.combatFlash = 0.2;
+      } else {
+        state.vx -= direction * 68;
+        state.combatFlash = 0.25;
+        opponent.combatFlash = 0.2;
+      }
+      this.remember("spar", "Completed a clean, non-lethal back-and-forth training exchange.", storyWorld?.time || 0);
     }
 
     if (goal.phaseTime >= phase.duration) {
       goal.phaseTime = 0;
       goal.phase = (goal.phase + 1) % phases.length;
-      if (goal.phase === 0) {
-        goal.round += 1;
-        goal.hitApplied = false;
-      }
+      goal.hitApplied = false;
+      if (goal.phase === 0) goal.round += 1;
     }
 
     if (goal.round >= 2) {
