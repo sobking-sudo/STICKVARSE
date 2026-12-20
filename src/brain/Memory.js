@@ -64,7 +64,7 @@ export class Memory {
 
   relationshipExperience(agentId) {
     return this.episodes.filter(entry =>
-      entry.type === "relationship" && entry.detail.includes(agentId)
+      entry.type === "relationship" && entry.detail.includes("[" + agentId + "]")
     ).length;
   }
 
