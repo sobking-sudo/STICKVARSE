@@ -31,6 +31,7 @@ export class DesktopCharacters {
     this.layout=null;
     this.blockTypes=["grass","wood","planks","stone","brick","leaves","glass","gold"];
     this.selectedBlockType="grass";
+    this.mouseTool="select";
     this.pointer={
       x:0,y:0,visible:false,down:false,button:0,pressed:false,released:false,
       clickSerial:0,actionSerial:0,action:"",actionX:0,actionY:0,
@@ -286,23 +287,27 @@ export class DesktopCharacters {
 
   blockPaletteLayout() {
     const width=346;
-    return {
-      x:Math.max(10,this.width-width-12),
-      y:10,
-      width,
-      height:78,
-      slotSize:36,
-      gap:5
-    };
+    return {x:Math.max(10,this.width-width-12),y:10,width,height:112,slotSize:36,gap:5};
   }
 
   paletteHit(x,y) {
     const rect=this.blockPaletteLayout();
-    if(!this.buildWorld.creativeUnlocked||y<rect.y+34||y>rect.y+74||x<rect.x+8) return -1;
+    if(!this.buildWorld.creativeUnlocked||y<rect.y+68||y>rect.y+108||x<rect.x+8) return -1;
     const step=rect.slotSize+rect.gap;
     const index=Math.floor((x-rect.x-8)/step);
     return index>=0&&index<this.blockTypes.length&&
       x<=rect.x+8+index*step+rect.slotSize?index:-1;
+  }
+
+  toolHit(x,y) {
+    const rect=this.blockPaletteLayout();
+    if(!this.buildWorld.creativeUnlocked||y<rect.y+33||y>rect.y+61) return null;
+    const buttons=[
+      {mode:"select",left:rect.x+8,width:104},
+      {mode:"break",left:rect.x+118,width:104},
+      {mode:"place",left:rect.x+228,width:104}
+    ];
+    return buttons.find(button=>x>=button.left&&x<=button.left+button.width)?.mode||null;
   }
 
   setMouseAction(action,x,y) {
@@ -349,6 +354,13 @@ export class DesktopCharacters {
       return;
     }
 
+    const selectedTool=this.toolHit(point.x,point.y);
+    if(selectedTool) {
+      this.mouseTool=selectedTool;
+      this.setMouseAction("selected "+selectedTool+" tool",point.x,point.y);
+      return;
+    }
+
     const paletteIndex=this.paletteHit(point.x,point.y);
     if(paletteIndex>=0) {
       this.selectedBlockType=this.blockTypes[paletteIndex];
@@ -374,25 +386,32 @@ export class DesktopCharacters {
       }
     }
 
-    if(this.buildWorld.creativeUnlocked) {
+    // Destructive or creative block actions are only enabled by an explicit tool choice.
+    if(this.buildWorld.creativeUnlocked&&event.button===0) {
       const block=this.buildWorld.blockAtScreen(point.x,point.y);
-      if(event.button===0&&block) {
-        const removed=this.buildWorld.remove(block.x,block.y);
-        if(removed) {
-          this.buildWorld.recordBreak("mouse",removed,"mouse click",this.clock);
-          this.setMouseAction("broke a "+removed.type+" block",point.x,point.y);
-          this.lastStoryWorld?.emit("mouse","The mouse broke a "+removed.type+" block.","mouse");
+      if(this.mouseTool==="break") {
+        if(block) {
+          const removed=this.buildWorld.remove(block.x,block.y);
+          if(removed) {
+            this.buildWorld.recordBreak("mouse",removed,"selected break tool",this.clock);
+            this.setMouseAction("broke a "+removed.type+" block",point.x,point.y);
+            this.lastStoryWorld?.emit("mouse","The mouse deliberately broke a "+removed.type+" block.","mouse");
+          }
         }
         return;
       }
-      if(event.button===2||event.shiftKey) {
+
+      if(this.mouseTool==="place") {
         if(this.buildWorld.placeAtScreen(point.x,point.y,this.selectedBlockType,"mouse")) {
           this.setMouseAction("placed a "+this.selectedBlockType+" block",point.x,point.y);
-          this.lastStoryWorld?.emit("mouse","The mouse placed a "+this.selectedBlockType+" block.","mouse");
+          this.lastStoryWorld?.emit("mouse","The mouse deliberately placed a "+this.selectedBlockType+" block.","mouse");
         }
         return;
       }
     }
+
+    // Right-click never places or breaks blocks; selection mode remains safe.
+    if(event.button!==0) return;
 
     for(const state of this.states.values()) {
       if(Math.abs(state.x-point.x)<26&&Math.abs((state.y-28)-point.y)<42) {
@@ -670,11 +689,10 @@ export class DesktopCharacters {
   drawCreativeHud(ctx) {
     const active=this.buildWorld.creativeUnlocked;
     const rect=this.blockPaletteLayout();
-    const types=this.blockTypes;
-    const labels=["GRASS","WOOD","PLANK","STONE","BRICK","LEAF","GLASS","GOLD"];
+    const modes=[{id:"select",label:"SELECT"},{id:"break",label:"BREAK"},{id:"place",label:"PLACE"}];
 
     ctx.save();
-    ctx.fillStyle="rgba(7,14,25,0.91)";
+    ctx.fillStyle="rgba(7,14,25,0.93)";
     ctx.strokeStyle=active?"rgba(148,238,164,0.64)":"rgba(205,222,244,0.24)";
     ctx.lineWidth=1;
     ctx.beginPath();
@@ -688,11 +706,25 @@ export class DesktopCharacters {
     ctx.fillText(active?"CREATIVE MODE · 2D BLOCKS":"MINECRAFT ICON · PICK IT UP",rect.x+9,rect.y+12);
     ctx.font="7px Segoe UI,Arial";
     ctx.fillStyle="#aebbd0";
-    ctx.fillText(active?"LEFT CLICK: BREAK   RIGHT CLICK: PLACE":"SECOND COMING IS LOOKING FOR IT",rect.x+9,rect.y+25);
+    ctx.fillText(active?"SELECT: MOVE PEOPLE   BREAK/PLACE: CLICK TO USE":"SECOND COMING IS LOOKING FOR IT",rect.x+9,rect.y+25);
 
-    types.forEach((type,index)=>{
+    modes.forEach((mode,index)=>{
+      const x=rect.x+8+index*110;
+      const y=rect.y+33;
+      const selected=active&&this.mouseTool===mode.id;
+      ctx.fillStyle=selected?"rgba(148,238,164,0.26)":"rgba(255,255,255,0.065)";
+      ctx.fillRect(x,y,104,28);
+      ctx.strokeStyle=selected?"#a5f0b0":"rgba(220,235,255,0.22)";
+      ctx.strokeRect(x+0.5,y+0.5,103,27);
+      ctx.textAlign="center";
+      ctx.font="bold 8px Segoe UI,Arial";
+      ctx.fillStyle=selected?"#caffd0":"#dce8f8";
+      ctx.fillText(mode.label,x+52,y+17);
+    });
+
+    this.blockTypes.forEach((type,index)=>{
       const sx=rect.x+8+index*(rect.slotSize+rect.gap);
-      const sy=rect.y+34;
+      const sy=rect.y+68;
       const selected=type===this.selectedBlockType;
       ctx.fillStyle=selected?"rgba(148,238,164,0.22)":"rgba(255,255,255,0.055)";
       ctx.fillRect(sx,sy,rect.slotSize,rect.slotSize);
