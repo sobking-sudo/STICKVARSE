@@ -134,7 +134,8 @@ function renderMind() {
     (desktopMind?.creativeMode ? "CREATIVE MODE · DESKTOP BUILDING" : "LOOKING FOR THE MINECRAFT ICON") +
     (desktopMind ? " · BUILT: " + desktopMind.buildsCompleted +
       " · REMODELED: " + desktopMind.demolitionsCompleted +
-      " · MOUSE MEETS: " + desktopMind.mouseInteractions : "") +
+      " · MOUSE MEETS: " + desktopMind.mouseInteractions +
+      " · APPS EXPLORED: " + (desktopMind.appExplorations||0) : "") +
     '</div>' +
     (desktopMind ? '<div class="desktop-creative-line">BRAIN · ' + desktopMind.mood + ' · CHOSE: ' + desktopMind.decision + '</div><div class="desktop-creative-line">WHY: ' + desktopMind.reason + '</div>' : "") +
     '<div class="memory-list">' + desktopMemories + '</div></div>';
