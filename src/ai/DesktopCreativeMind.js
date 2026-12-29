@@ -13,6 +13,8 @@ export class DesktopCreativeMind {
     this.buildsCompleted=0;
     this.demolitionsCompleted=0;
     this.mouseInteractions=0;
+    this.appExplorations=0;
+    this.appVisitCooldowns=new Map();
     this.observedBuilds=new Set();
     this.blockExperimentDone=false;
     this.goal=null;
@@ -34,6 +36,7 @@ export class DesktopCreativeMind {
       if(saved&&Number.isFinite(saved.buildsCompleted)) this.buildsCompleted=saved.buildsCompleted;
       if(saved&&Number.isFinite(saved.demolitionsCompleted)) this.demolitionsCompleted=saved.demolitionsCompleted;
       if(saved&&Number.isFinite(saved.mouseInteractions)) this.mouseInteractions=saved.mouseInteractions;
+      if(saved&&Number.isFinite(saved.appExplorations)) this.appExplorations=saved.appExplorations;
       if(saved&&Array.isArray(saved.observedBuilds)) this.observedBuilds=new Set(saved.observedBuilds);
       if(saved&&Array.isArray(saved.inspiration)) this.inspiration=saved.inspiration.slice(-12);
       this.blockExperimentDone=!!saved?.blockExperimentDone;
@@ -43,6 +46,8 @@ export class DesktopCreativeMind {
       this.buildsCompleted=0;
       this.demolitionsCompleted=0;
       this.mouseInteractions=0;
+      this.appExplorations=0;
+      this.appVisitCooldowns=new Map();
       this.observedBuilds=new Set();
       this.inspiration=[];
       this.blockExperimentDone=false;
@@ -56,6 +61,7 @@ export class DesktopCreativeMind {
         buildsCompleted:this.buildsCompleted,
         demolitionsCompleted:this.demolitionsCompleted,
         mouseInteractions:this.mouseInteractions,
+        appExplorations:this.appExplorations,
         observedBuilds:Array.from(this.observedBuilds).slice(-50),
         inspiration:this.inspiration.slice(-12),
         blockExperimentDone:this.blockExperimentDone
@@ -525,6 +531,25 @@ export class DesktopCreativeMind {
       }
     }
 
+    // Explore only application windows inside this simulation, never real OS files/apps.
+    const appIcons=Array.from(document.querySelectorAll(".desktop-icon[data-open]"))
+      .filter(icon=>icon.dataset.open!=="stickverse");
+    const availableApp=appIcons
+      .filter(icon=>(this.appVisitCooldowns.get(icon.dataset.open)||0)<=time)
+      .sort((a,b)=>a.dataset.open.localeCompare(b.dataset.open))[0];
+    if(availableApp) {
+      const iconRect=availableApp.getBoundingClientRect();
+      const desktopRect=document.querySelector("#desktop")?.getBoundingClientRect();
+      candidates.push({
+        type:"explore", desktopAction:"exploreApp",
+        title:"Explore "+(availableApp.innerText||availableApp.dataset.open).trim(),
+        reason:"I noticed an application shortcut I have not explored recently.",
+        baseScore:0.31+(traits.curiosity||0.5)*0.18,
+        appId:availableApp.dataset.open,
+        targetX:desktopRect?iconRect.left-desktopRect.left+iconRect.width*0.5:state.x
+      });
+    }
+
     const result=this.decisionEngine.evaluate(agent,candidates,{
       emotions:brain.emotions,
       memory:brain.memory,
@@ -552,6 +577,10 @@ export class DesktopCreativeMind {
     } else if(chosen.desktopAction==="visit") {
       this.goal={type:"visit",targetId:chosen.targetId,elapsed:0,duration:1.5};
       this.remember("social","I chose to visit "+chosen.title.replace("Visit ","")+".",time);
+      return true;
+    } else if(chosen.desktopAction==="exploreApp") {
+      this.goal={type:"app",appId:chosen.appId,phase:"approach",elapsed:0,duration:3.2,clicked:false};
+      this.remember("curiosity","I decided to explore "+chosen.title+" on the simulated desktop.",time);
       return true;
     }
 
@@ -620,6 +649,48 @@ export class DesktopCreativeMind {
       state.lookAt={x:friend.x,y:friend.y-34};
       state.gesture="wave";
       state.label="NICE BUILD!";
+    }
+  }
+
+  stepAppGoal(agent,state,world,dt,storyWorld) {
+    const goal=this.goal;
+    goal.elapsed+=dt;
+    const icon=document.querySelector('.desktop-icon[data-open="'+goal.appId+'"]');
+    if(!icon) { this.goal=null; this.thinkTimer=0.8; return; }
+
+    if(!goal.clicked) {
+      const rect=icon.getBoundingClientRect();
+      const root=document.querySelector("#desktop")?.getBoundingClientRect();
+      const targetX=root?rect.left-root.left+rect.width*0.5:state.x;
+      if(Math.abs(state.x-targetX)>24) {
+        this.moveToward(state,targetX,"EXPLORING "+goal.appId.toUpperCase());
+        return;
+      }
+      state.moveDir=0;
+      state.facing=targetX>=state.x?1:-1;
+      state.gesture="inspect";
+      state.label="OPENING "+goal.appId.toUpperCase();
+      // This click only opens a window inside the STICKVERSE simulation.
+      icon.click();
+      goal.clicked=true;
+      goal.elapsed=0;
+      this.appExplorations++;
+      this.appVisitCooldowns.set(goal.appId,(storyWorld?.time||0)+38);
+      this.remember("discovery","I opened "+goal.appId+" and began exploring its simulated window.",storyWorld?.time||0);
+      this.emit(storyWorld,"explore",this.agent.definition.name+" explored the "+goal.appId+" desktop app.");
+      this.save();
+      return;
+    }
+
+    state.moveDir=0;
+    state.gesture=goal.elapsed<1.1?"surprised":"inspect";
+    state.label=goal.elapsed<1.1?"NEW PLACE!":"STUDYING THE WINDOW";
+    if(goal.elapsed>=goal.duration) {
+      this.remember("learning","I learned that desktop shortcuts open separate application spaces.",storyWorld?.time||0);
+      agent.brain?.learning?.reinforce("investigate",0.55);
+      agent.brain?.memory?.remember("discovery","Explored the "+goal.appId+" app window",storyWorld?.time||0);
+      this.goal=null;
+      this.thinkTimer=1.1;
     }
   }
 
@@ -732,6 +803,10 @@ export class DesktopCreativeMind {
       this.stepMouseGoal(agent,state,world,dt,storyWorld);
       return;
     }
+    if(this.goal?.type==="app") {
+      this.stepAppGoal(agent,state,world,dt,storyWorld);
+      return;
+    }
     if(this.goal?.type==="visit") {
       this.stepVisitGoal(agent,state,actors,dt,storyWorld);
       return;
@@ -773,6 +848,7 @@ export class DesktopCreativeMind {
       buildsCompleted:this.buildsCompleted,
       demolitionsCompleted:this.demolitionsCompleted,
       mouseInteractions:this.mouseInteractions,
+      appExplorations:this.appExplorations,
       memories:this.memories.slice(-5),
       creativeMode:!!this.agent.hasCreativePower,
       mood:this.agent.brain?.emotions?.mood||"Thoughtful",
