@@ -1,52 +1,370 @@
-const $=s=>document.querySelector(s);
-const canvas=$("#world"),ctx=canvas.getContext("2d");
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const mix=(a,b,t)=>a+(b-a)*t;
-const cast=[
-{id:"tco",name:"Second Coming",color:"#f5a64b",role:"Curious creator",traits:["curious","brave","inventive"],personality:"Always looking for something new. Often starts adventures and brings the group together.",x:210},
-{id:"blue",name:"Blue",color:"#59a9f5",role:"Explorer",traits:["curious","kind","patient"],personality:"Loves exploring, farming, and helping friends.",x:390},
-{id:"green",name:"Green",color:"#55d49b",role:"Artist",traits:["creative","playful","social"],personality:"Turns almost anything into music, art, or a performance.",x:570},
-{id:"yellow",name:"Yellow",color:"#f0c75e",role:"Inventor",traits:["inventive","logical","focused"],personality:"Studies mechanisms and builds clever solutions.",x:750},
-{id:"red",name:"Red",color:"#f05b68",role:"Hot-headed rival",traits:["bold","competitive","loyal"],personality:"Acts first, thinks later, but never abandons a friend.",x:930},
-{id:"purple",name:"Purple",color:"#ad8af4",role:"Wildcard",traits:["independent","mischievous","curious"],personality:"Enjoys surprises and finding unusual paths.",x:1110},
-{id:"orange",name:"King Orange",color:"#ff9a54",role:"Strategist",traits:["protective","determined","clever"],personality:"Plans carefully and protects the group.",x:1290}
-].map((d,i)=>({...d,y:0,vx:0,vy:0,face:i%2? -1:1,energy:.78+(i%3)*.07,mood:"curious",thought:"Taking in the world...",goal:"observe",timer:1+i*.31,phase:i*.7,action:"idle",target:null,builds:0,memories:[],selected:false,gesture:0}));
-const world={w:1700,ground:0,time:0,blocks:new Map(),events:[],scene:null};
-let W=1,H=1,dpr=1,camera=0,selected=cast[0],paused=false,mode="watch",blockType="grass",last=0,sceneTimer=0;
-const blockColors={grass:["#77b94d","#3f7d3b","#93633f"],wood:["#c28b54","#80502f","#543820"],stone:["#a8b4c1","#737f8c","#4d5966"],gold:["#f2d36a","#bd8d2e","#80601f"]};
-function emit(msg,who){world.events.unshift({msg,who:who||"WORLD",time:world.time});world.events=world.events.slice(0,18);renderEvents();}
-function resize(){const r=canvas.getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
-new ResizeObserver(resize).observe(canvas);resize();
-function pickGoal(a){const choices=a.id==="red"?["challenge","explore","social","rest"]:a.id==="green"?["perform","social","build","explore"]:a.id==="yellow"?["build","investigate","explore","rest"]:a.id==="blue"?["explore","social","build","rest"]:a.id==="orange"?["guard","build","social","investigate"]:a.id==="purple"?["explore","mischief","perform","social"]:["explore","social","build","perform"];let weights=choices.map(g=>g==="rest"?(1-a.energy)*2:g==="social"?.5+Math.random()*.9:g==="build"?.3+Math.random()*.9:g==="challenge"?(a.id==="red"?1.5:.25):.4+Math.random());return choices[weights.indexOf(Math.max(...weights))]}
-function think(a){a.goal=pickGoal(a);a.timer=2.8+Math.random()*5;a.target=clamp(a.x+(Math.random()-.5)*650,70,world.w-70);a.thought=({explore:"I wonder what's beyond that hill.",social:"I should see what my friends are doing.",build:"I have an idea for a little project.",challenge:"A friendly challenge? Let's go!",perform:"I feel like showing off a new move.",rest:"A short break sounds good.",guard:"I'll keep an eye on everyone.",investigate:"What is that strange thing?",mischief:"I have a funny idea..."})[a.goal];a.mood=a.goal==="challenge"?"excited":a.goal==="rest"?"calm":a.goal==="social"?"happy":"curious";if(Math.random()<.42)emit(a.name+" decided to "+a.goal+".",a.name)}
-function update(a,dt){a.phase+=dt*(a.action==="run"?10:6);a.timer-=dt;if(a.timer<=0){think(a)}
-if(a.goal==="rest"){a.vx=mix(a.vx,0,dt*3);a.energy=clamp(a.energy+dt*.11,0,1)}
-else if(a.goal==="social"){const friend=cast.filter(b=>b!==a).sort((x,y)=>Math.abs(x.x-a.x)-Math.abs(y.x-a.x))[0];if(friend){a.target=friend.x+(a.x<friend.x?-44:44);if(Math.abs(friend.x-a.x)<85){a.vx=mix(a.vx,0,dt*5);a.action="wave";a.gesture=Math.sin(a.phase*2);a.energy=clamp(a.energy+dt*.025,0,1)}else a.vx=mix(a.vx,Math.sign(a.target-a.x)*85,dt*2.7)}}
-else if(a.goal==="challenge"){const rival=cast.find(b=>b.id==="blue")||cast[0];a.target=rival.x+(a.x<rival.x?-65:65);a.vx=mix(a.vx,Math.sign(a.target-a.x)*115,dt*2.8);if(Math.abs(a.x-rival.x)<90){a.action="duel";a.vx=mix(a.vx,0,dt*5);if(Math.random()<dt*.18)emit(a.name+" and "+rival.name+" started a playful sparring match.",a.name)}}
-else{a.vx=mix(a.vx,Math.sign((a.target??a.x)-a.x)*(a.goal==="explore"?95:68),dt*2.4);if(Math.abs((a.target??a.x)-a.x)<22){a.vx=mix(a.vx,0,dt*5);if(a.goal==="build"&&Math.random()<dt*.6){const gx=Math.round(a.x/42)*42,gy=world.ground-30;const key=Math.round(gx/42)+","+Math.round(gy/42);if(!world.blocks.has(key)){world.blocks.set(key,"grass");a.builds++;emit(a.name+" built a block platform.",a.name)}}}}
-if(a.goal==="perform"){a.action="dance";a.vx=mix(a.vx,0,dt*4)}else if(a.goal==="mischief"){a.action="sneak"}else if(a.goal!=="challenge"&&a.goal!=="social")a.action=Math.abs(a.vx)>20?"run":"idle";
-if(Math.abs(a.vx)>15)a.face=Math.sign(a.vx);a.x=clamp(a.x+a.vx*dt,55,world.w-55);a.y=H*.75; a.energy=clamp(a.energy-dt*(Math.abs(a.vx)>20?.006:.002),.08,1);
-if(a.id==="tco"&&Math.random()<dt*.025&&world.events.length) a.memories.unshift("A moment from the shared adventure.");a.memories=a.memories.slice(0,4);
+import { CHARACTERS } from "./data/characters.js";
+import { World } from "./core/World.js";
+import { StickFigure } from "./entities/StickFigure.js";
+
+const $ = (selector) => document.querySelector(selector);
+const canvas = $("#world");
+const ctx = canvas.getContext("2d");
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+const world = new World();
+const agents = CHARACTERS.map((definition, index) => new StickFigure(definition, index, world));
+world.agents = agents;
+let selected = agents[0];
+let paused = false;
+let mode = "watch";
+let selectedBlock = "grass";
+let previous = 0;
+let uiClock = 0;
+let width = 1, height = 1, ratio = 1, scale = 1, cameraX = 0, offsetX = 0;
+const blocks = new Map();
+const blockColors = {
+  grass: ["#79b84d", "#477e39", "#765039"],
+  wood: ["#c18a51", "#80502f", "#543820"],
+  stone: ["#aab5c0", "#737f8c", "#4d5966"],
+  gold: ["#f0d16a", "#bd8d2e", "#80601f"]
+};
+let buildClock = 0;
+let sceneTime = 0;
+
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  ratio = Math.min(window.devicePixelRatio || 1, 2);
+  width = Math.max(1, rect.width);
+  height = Math.max(1, rect.height);
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
-function drawSky(){const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#6eadd1");g.addColorStop(.58,"#a8d1d5");g.addColorStop(1,"#e7d5a5");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);const sx=W*.78,sy=H*.16;const sun=ctx.createRadialGradient(sx,sy,4,sx,sy,95);sun.addColorStop(0,"#fff4c4");sun.addColorStop(1,"#fff4c400");ctx.fillStyle=sun;ctx.fillRect(sx-100,sy-100,200,200);for(let i=0;i<5;i++){const x=((i*270-world.time*7)%(W+260)+W+260)%(W+260)-100;ctx.fillStyle="#ffffff55";ctx.beginPath();ctx.ellipse(x,65+(i%3)*42,40,9,0,0,Math.PI*2);ctx.ellipse(x+27,62+(i%3)*42,28,12,0,0,Math.PI*2);ctx.fill()}}
-function drawWorld(){drawSky();ctx.save();ctx.translate(-camera,0);const ground=H*.79;ctx.fillStyle="#5c8e55";ctx.beginPath();ctx.moveTo(0,ground-38);for(let x=0;x<=world.w;x+=60)ctx.lineTo(x,ground-30-Math.sin(x*.006)*25-Math.cos(x*.014)*12);ctx.lineTo(world.w,H);ctx.lineTo(0,H);ctx.fill();ctx.fillStyle="#4a733f";ctx.fillRect(0,ground,world.w,H-ground);ctx.strokeStyle="#b7d98a";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,ground);ctx.lineTo(world.w,ground);ctx.stroke();
-for(let x=80;x<world.w;x+=230){const y=ground-38-Math.sin(x*.006)*25-Math.cos(x*.014)*12;ctx.fillStyle="#765239";ctx.fillRect(x-7,y-68,14,70);ctx.fillStyle="#367b4b";ctx.beginPath();ctx.arc(x,y-82,29,0,7);ctx.arc(x-20,y-66,22,0,7);ctx.arc(x+19,y-65,22,0,7);ctx.fill();ctx.fillStyle="#80b95e";ctx.beginPath();ctx.arc(x-10,y-89,10,0,7);ctx.fill()}
-for(const [key,type] of world.blocks){const [gx,gy]=key.split(",").map(Number),x=gx*42,y=gy*42;const co=blockColors[type];ctx.fillStyle=co[0];ctx.fillRect(x,y,40,40);ctx.fillStyle=co[1];ctx.fillRect(x,y+30,40,10);ctx.fillStyle=co[2];ctx.fillRect(x,y+35,40,5);ctx.strokeStyle="#1d2c2b55";ctx.strokeRect(x,y,40,40)}
-ctx.restore()}
-function limb(x1,y1,x2,y2,color,width=4){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
-function drawAgent(a){const x=a.x-camera,ground=H*.79-1,walk=Math.sin(a.phase),bob=a.action==="dance"?Math.abs(Math.sin(a.phase*2))*7:Math.abs(walk)*3*(Math.abs(a.vx)>15?1:0),y=ground-bob,dir=a.face||1,c=a.color,sel=a===selected;ctx.save();ctx.translate(x,y);ctx.scale(dir,1);
-ctx.fillStyle="#17202a33";ctx.beginPath();ctx.ellipse(0,2,20,5,0,0,7);ctx.fill();if(sel){ctx.strokeStyle="#d8fff1";ctx.lineWidth=1.5;ctx.setLineDash([4,5]);ctx.beginPath();ctx.ellipse(0,-39,31,62,0,0,7);ctx.stroke();ctx.setLineDash([])}
-const head=-87+(a.action==="dance"?Math.sin(a.phase*2)*2:0);ctx.strokeStyle=c;ctx.lineWidth=4.8;ctx.lineCap="round";ctx.beginPath();ctx.arc(0,head,12,0,7);ctx.stroke();ctx.fillStyle="#17202a";ctx.beginPath();ctx.arc(4,head-1,1.4,0,7);ctx.arc(-4,head-1,1.4,0,7);ctx.fill();
-limb(0,head+13,0,-37,c,4.8);const swing=Math.sin(a.phase)*14*(Math.abs(a.vx)>15?1:0);let armL=-12-swing*.55,armR=-12+swing*.55;if(a.action==="wave")armR=-78+a.gesture*8;if(a.action==="duel"){armL=-68+Math.sin(a.phase*2)*12;armR=-68-Math.sin(a.phase*2)*12}if(a.action==="dance"){armL=-70+Math.sin(a.phase*2)*10;armR=-70-Math.sin(a.phase*2)*10}limb(0,-68,armL,-43,c,4.2);limb(0,-68,armR,-43,c,4.2);limb(0,-37,-9-swing*.35,-10,c,4.5);limb(0,-37,9+swing*.35,-10,c,4.5);ctx.restore();ctx.textAlign="center";ctx.font=sel?"bold 11px system-ui":"10px system-ui";ctx.fillStyle="#102033";ctx.fillText(a.name,x,ground-116);if(sel){ctx.font="9px system-ui";ctx.fillStyle="#f2fff9";ctx.fillText(a.mood.toUpperCase(),x,ground-129)}}
-function render(){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);const center=cast.reduce((s,a)=>s+a.x,0)/cast.length;camera=mix(camera,clamp(center-W*.48,0,world.w-W),.035);drawWorld();for(const a of cast)drawAgent(a);if(mode==="build"||mode==="break"){ctx.fillStyle="#ffffffbb";ctx.font="10px system-ui";ctx.fillText(mode==="build"?"BUILD MODE · CLICK AN EMPTY SPOT":"BREAK MODE · CLICK A BLOCK",14,22)}}
-function renderCast(){const root=$("#castList");root.className="cast-list";root.innerHTML=cast.map(a=>'<button class="agent '+(a===selected?'selected':'')+'" data-id="'+a.id+'"><i class="swatch" style="--c:'+a.color+'"></i><span class="agent-copy"><b>'+a.name+'</b><small>'+a.role+'</small></span><span class="agent-state">'+Math.round(a.energy*100)+'%</span></button>').join("");root.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>select(cast.find(a=>a.id===b.dataset.id)))}
-function select(a){selected=a;renderCast();renderMind()}
-function renderMind(){const a=selected;$("#mindName").textContent=a.name;$("#mindBody").innerHTML='<div class="mind-grid"><div class="thought"><b>'+a.thought+'</b><p>'+a.personality+'</p></div><div class="stats"><div class="stat"><small>ENERGY</small><b>'+Math.round(a.energy*100)+'%</b></div><div class="stat"><small>BUILT</small><b>'+a.builds+'</b></div><div class="stat"><small>MOOD</small><b>'+a.mood+'</b></div></div><div><p class="eyebrow">PERSONALITY</p><div class="traits">'+a.traits.map(t=>'<span class="trait">'+t+'</span>').join("")+'</div></div><div><p class="eyebrow">RECENT MEMORIES</p><div class="traits">'+(a.memories.length?a.memories.map(m=>'<span class="trait">'+m+'</span>').join(""):'<span class="trait">Making new memories...</span>')+'</div></div></div>'}
-function renderEvents(){$("#events").className="event-list";$("#events").innerHTML=world.events.slice(0,9).map(e=>'<div class="event"><i></i><span><b>'+e.who+'</b> '+e.msg+'</span></div>').join("")||'<p class="sub">The world is waking up...</p>'}
-function setMode(m){mode=m;document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("active",b.dataset.mode===m));$("#hint").textContent=m==="watch"?"Click a character to follow their story. They make their own choices.":m==="move"?"Click the ground to give the selected character a temporary destination.":m==="build"?"Click an empty tile to place the selected block. Nothing changes until you click.":"Click a placed block to remove it."}
-document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));document.querySelectorAll("[data-block]").forEach(b=>b.onclick=()=>{blockType=b.dataset.block;document.querySelectorAll("[data-block]").forEach(x=>x.classList.toggle("active",x===b))});
-canvas.addEventListener("click",e=>{const r=canvas.getBoundingClientRect(),sx=e.clientX-r.left+camera,sy=e.clientY-r.top,ground=H*.79;const hit=[...cast].reverse().find(a=>Math.abs(a.x-sx)<24&&sy>ground-112&&sy<ground+6);if(hit){select(hit);return}if(mode==="move"){selected.target=clamp(sx,55,world.w-55);selected.goal="guided";selected.thought="I'll check out the place you pointed to, then choose my next adventure.";selected.timer=5;emit(selected.name+" followed a temporary direction.",selected.name)}else if(mode==="build"){const gx=Math.floor(sx/42),gy=Math.floor(sy/42);if(sy<ground-6&&sy>20){const k=gx+","+gy;if(!world.blocks.has(k)){world.blocks.set(k,blockType);emit("Placed a "+blockType+" block.", "YOU")}}}else if(mode==="break"){const gx=Math.floor(sx/42),gy=Math.floor(sy/42),k=gx+","+gy;if(world.blocks.has(k)){world.blocks.delete(k);emit("Removed a block.","YOU")}}});
-function startScene(){world.scene="team";sceneTimer=10;$("#sceneTag").innerHTML='STORY SCENE <span>●</span>';$("#storyBubble").hidden=false;$("#storyBubble").textContent="A strange crystal has appeared beyond the trees...";cast[0].goal="explore";cast[0].target=1480;cast[0].timer=8;cast[1].goal="social";cast[1].timer=8;cast[2].goal="perform";cast[2].timer=5;cast[3].goal="build";cast[3].timer=7;cast[4].goal="challenge";cast[4].timer=6;cast[5].goal="mischief";cast[5].timer=5;cast[6].goal="guard";cast[6].timer=8;emit("A new adventure began near the crystal.","STORY");}
-$("#scene").onclick=startScene;$("#pause").onclick=()=>{paused=!paused;$("#pause").textContent=paused?"▶ Resume":"Ⅱ Pause";$("#status").textContent=paused?"WORLD PAUSED":"WORLD IS ALIVE"};
-function frame(ts){const dt=Math.min((ts-last)/1000||0,.04);last=ts;if(!paused){world.time+=dt;for(const a of cast){if(a.goal==="guided"&&a.target!=null){a.vx=mix(a.vx,Math.sign(a.target-a.x)*100,dt*3);if(Math.abs(a.vx)>10)a.face=Math.sign(a.vx);a.x=clamp(a.x+a.vx*dt,55,world.w-55);if(Math.abs(a.target-a.x)<20){a.vx=mix(a.vx,0,dt*4);a.goal="observe";a.timer=1}}else update(a,dt)}if(world.scene){sceneTimer-=dt;if(sceneTimer<=0){world.scene=null;$("#sceneTag").innerHTML='FREE PLAY <span>●</span>';$("#storyBubble").hidden=true;emit("The scene ended. Everyone is free to choose what happens next.","STORY")}}}render();if(Math.floor(world.time*2)!==Math.floor((world.time-dt)*2)){renderCast();renderMind()}$("#worldClock").textContent="DAY 01 · "+String(8+Math.floor(world.time/60)%12).padStart(2,"0")+":"+String(Math.floor(world.time*2)%120/2*60%60).padStart(2,"0");requestAnimationFrame(frame)}
-for(const a of cast)think(a);emit("The world awakened. Seven independent minds are online.","WORLD");renderCast();renderMind();requestAnimationFrame(frame);
+new ResizeObserver(resize).observe(canvas);
+resize();
+
+function emit(message, kind = "world") {
+  world.emit(kind, message);
+  renderEvents();
+}
+
+function drawSky(c) {
+  const sky = c.createLinearGradient(0, 0, 0, 470);
+  sky.addColorStop(0, "#6eadd1");
+  sky.addColorStop(.62, "#b8d7d4");
+  sky.addColorStop(1, "#e5d7ad");
+  c.fillStyle = sky;
+  c.fillRect(0, 0, world.width, 620);
+  const sx = cameraX + width / scale * .78, sy = 95;
+  const sun = c.createRadialGradient(sx, sy, 3, sx, sy, 100);
+  sun.addColorStop(0, "rgba(255,246,205,.95)");
+  sun.addColorStop(1, "rgba(255,246,205,0)");
+  c.fillStyle = sun;
+  c.fillRect(sx - 110, sy - 110, 220, 220);
+  for (let i = 0; i < 7; i++) {
+    const x = (i * 310 + world.time * 5) % (world.width + 260) - 100;
+    const y = 65 + (i % 3) * 55;
+    c.fillStyle = "rgba(255,255,255,.25)";
+    c.beginPath();
+    c.ellipse(x, y, 34, 9, 0, 0, Math.PI * 2);
+    c.ellipse(x + 24, y - 4, 25, 12, 0, 0, Math.PI * 2);
+    c.ellipse(x + 45, y + 1, 24, 8, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
+function drawLandscape(c) {
+  drawSky(c);
+  c.fillStyle = "#557f54";
+  c.beginPath();
+  c.moveTo(0, 470);
+  for (let x = 0; x <= world.width; x += 65) {
+    c.lineTo(x, 435 + Math.sin(x * .004) * 23 + Math.cos(x * .011) * 13);
+  }
+  c.lineTo(world.width, 620);
+  c.lineTo(0, 620);
+  c.fill();
+  c.fillStyle = "#548b4d";
+  c.fillRect(0, world.groundY, world.width, 105);
+  c.fillStyle = "#78a95a";
+  c.fillRect(0, world.groundY, world.width, 5);
+  c.strokeStyle = "rgba(207,235,156,.42)";
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(0, world.groundY);
+  c.lineTo(world.width, world.groundY);
+  c.stroke();
+
+  for (const landmark of world.landmarks) {
+    c.save();
+    c.translate(landmark.x, landmark.y);
+    if (landmark.kind === "nature") {
+      c.fillStyle = "#76533a"; c.fillRect(-7, -4, 14, 63);
+      c.fillStyle = "#36794a";
+      for (const [x, y, r] of [[-23,-28,25],[8,-48,30],[31,-23,22],[0,-5,25]]) {
+        c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fill();
+      }
+      c.fillStyle = "#8fc66a"; c.beginPath(); c.arc(-8,-52,10,0,Math.PI*2); c.fill();
+    } else if (landmark.kind === "technology") {
+      c.fillStyle = "#4c5c6c"; c.fillRect(-42, 12, 84, 42);
+      c.fillStyle = "#8a9cac"; c.fillRect(-29, -7, 58, 24);
+      c.fillStyle = "#233b4d"; c.fillRect(-21, -2, 42, 12);
+      c.fillStyle = "#6de0d1"; c.fillRect(-4, -22, 8, 14);
+    } else if (landmark.kind === "calm") {
+      c.fillStyle = "#367b69"; c.beginPath(); c.arc(-23,18,23,Math.PI,0); c.arc(23,18,23,Math.PI,0); c.fill();
+      c.strokeStyle = "#9ed5aa"; c.lineWidth = 3; c.beginPath(); c.moveTo(-60,52); c.quadraticCurveTo(0,39,60,52); c.stroke();
+    } else {
+      c.shadowColor = "#8bdcff"; c.shadowBlur = 22;
+      c.fillStyle = "#a9eaff"; c.beginPath(); c.moveTo(0,-48); c.lineTo(25,2); c.lineTo(0,45); c.lineTo(-25,2); c.closePath(); c.fill();
+      c.shadowBlur = 0;
+    }
+    c.fillStyle = "rgba(247,252,255,.9)";
+    c.font = "12px system-ui"; c.textAlign = "center";
+    c.fillText(landmark.name, 0, 78);
+    c.restore();
+  }
+
+  for (const [key, type] of blocks) {
+    const [gx, gy] = key.split(",").map(Number);
+    const x = gx * 36, y = gy * 36, colors = blockColors[type];
+    c.fillStyle = colors[0]; c.fillRect(x, y, 34, 34);
+    c.fillStyle = colors[1]; c.fillRect(x, y + 25, 34, 9);
+    c.fillStyle = colors[2]; c.fillRect(x, y + 30, 34, 4);
+    c.strokeStyle = "rgba(20,30,30,.28)"; c.strokeRect(x, y, 34, 34);
+  }
+}
+
+function stroke(c, x1, y1, x2, y2, color, size = 4.5) {
+  c.strokeStyle = color; c.lineWidth = size; c.lineCap = "round"; c.lineJoin = "round";
+  c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+}
+
+function drawAgent(c, agent) {
+  const t = agent.animationTime;
+  const moving = agent.motion || 0;
+  const step = Math.sin(t * 9);
+  const bob = Math.abs(step) * 3 * moving + Math.sin(t * 2) * 1.2;
+  const x = agent.x, y = agent.y - bob;
+  const color = agent.definition.color;
+  const face = agent.facing || 1;
+  const pose = agent.pose || "idle";
+  const isSelected = agent === selected;
+  const swing = step * 15 * moving;
+  const headY = pose === "rest" ? -78 : -91 + Math.sin(t * 2.2) * 1.2;
+
+  c.save();
+  c.translate(x, y);
+  c.scale(face, 1);
+  c.fillStyle = "rgba(15,28,34,.24)";
+  c.beginPath(); c.ellipse(0, 2, 21, 5, 0, 0, Math.PI * 2); c.fill();
+
+  if (isSelected) {
+    c.strokeStyle = "rgba(218,255,242,.85)"; c.lineWidth = 1.8;
+    c.setLineDash([4, 5]); c.beginPath(); c.ellipse(0, -43, 33, 69, 0, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+  }
+
+  c.strokeStyle = color; c.lineWidth = agent.id === "king-orange" ? 6 : 4.8;
+  c.shadowColor = color; c.shadowBlur = isSelected ? 12 : 4;
+  c.beginPath(); c.arc(0, headY, agent.id === "king-orange" ? 15 : 12.5, 0, Math.PI * 2); c.stroke();
+  c.shadowBlur = 0;
+  c.fillStyle = "#182331";
+  c.beginPath(); c.arc(4, headY - 1, 1.5, 0, Math.PI * 2); c.arc(-4, headY - 1, 1.5, 0, Math.PI * 2); c.fill();
+
+  if (agent.id === "king-orange") {
+    c.strokeStyle = "#ffe1a0"; c.lineWidth = 2.2;
+    c.beginPath(); c.moveTo(-9,headY-12); c.lineTo(-7,headY-21); c.lineTo(0,headY-15); c.lineTo(7,headY-22); c.lineTo(10,headY-12); c.stroke();
+  }
+
+  stroke(c, 0, headY + 13, 0, -35, color, 5);
+  let left = -12 - swing * .55, right = -12 + swing * .55;
+  if (pose === "socialize") { left = -28; right = -77; }
+  if (pose === "challenge") { left = -70 + Math.sin(t*5)*12; right = -70 - Math.sin(t*5)*12; }
+  if (pose === "create" || pose === "inspect") { right = -57; }
+  if (pose === "rest") { left = -24; right = 24; }
+  if (pose === "dance") { left = -72 + Math.sin(t*3)*12; right = -72 - Math.sin(t*3)*12; }
+  stroke(c, 0, -67, left, -43, color, 4.4);
+  stroke(c, 0, -67, right, -43, color, 4.4);
+  if (pose === "rest") {
+    stroke(c, 0, -35, -18, -10, color, 4.5);
+    stroke(c, 0, -35, 18, -10, color, 4.5);
+  } else {
+    stroke(c, 0, -35, -9 - swing*.4, -10, color, 4.5);
+    stroke(c, 0, -35, 9 + swing*.4, -10, color, 4.5);
+  }
+  if (pose === "think" || pose === "observe") {
+    c.fillStyle = "#fff4c4"; c.beginPath(); c.arc(18,-105,2,0,Math.PI*2); c.arc(24,-112,1.2,0,Math.PI*2); c.fill();
+  }
+  if (pose === "create") {
+    c.fillStyle = "#fff1a8"; c.shadowColor = "#fff1a8"; c.shadowBlur = 12;
+    c.beginPath(); c.arc(27,-52,4,0,Math.PI*2); c.fill(); c.shadowBlur = 0;
+  }
+  c.restore();
+
+  c.textAlign = "center"; c.font = isSelected ? "bold 11px system-ui" : "10px system-ui";
+  c.fillStyle = isSelected ? "#ffffff" : "rgba(255,255,255,.9)";
+  c.fillText(agent.definition.name, x, y - 117);
+  if (isSelected) {
+    c.font = "9px system-ui"; c.fillStyle = "#e5fff4";
+    c.fillText(agent.brain.emotions.mood.toUpperCase(), x, y - 130);
+  }
+}
+
+function render() {
+  scale = Math.min(height / 620, 1.15);
+  const visibleWorldWidth = width / scale;
+  const groupCenter = world.getGroupCenter();
+  cameraX = lerp(cameraX, clamp(groupCenter - visibleWorldWidth / 2, 0, Math.max(0, world.width - visibleWorldWidth)), .055);
+  offsetX = visibleWorldWidth > world.width ? (visibleWorldWidth - world.width) / 2 : 0;
+
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.save();
+  ctx.scale(scale, scale);
+  ctx.translate(offsetX - cameraX, 0);
+  drawLandscape(ctx);
+  for (const agent of agents) drawAgent(ctx, agent);
+  ctx.restore();
+
+  if (mode === "build" || mode === "break") {
+    ctx.fillStyle = "rgba(8,18,28,.75)";
+    ctx.fillRect(12, 12, 190, 25);
+    ctx.fillStyle = "#e9fff7"; ctx.font = "10px system-ui";
+    ctx.fillText(mode === "build" ? "BUILD · CLICK TO PLACE" : "BREAK · CLICK A BLOCK", 22, 29);
+  }
+}
+
+function renderCast() {
+  $("#castList").innerHTML = agents.map(agent =>
+    '<button class="agent ' + (agent === selected ? "selected" : "") + '" data-id="' + agent.id + '">' +
+    '<i class="swatch" style="--c:' + agent.definition.color + '"></i><span class="agent-copy"><b>' +
+    agent.definition.name + '</b><small>' + agent.definition.role + '</small></span><span class="agent-state">' +
+    Math.round(agent.energy * 100) + '%</span></button>'
+  ).join("");
+  $("#castList").querySelectorAll("[data-id]").forEach(button => {
+    button.addEventListener("click", () => selectAgent(agents.find(a => a.id === button.dataset.id)));
+  });
+}
+
+function renderMind() {
+  const state = selected.brain.cognitiveState;
+  const goal = state.goal;
+  const emotions = state.emotions;
+  const memories = state.memories || [];
+  const relationships = state.relationships || [];
+  const traits = Object.entries(selected.definition.traits).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  $("#mindName").textContent = selected.definition.name;
+  $("#mindBody").innerHTML =
+    '<div class="mind-grid"><div class="thought"><b>' + (goal?.title || "Choosing a goal") +
+    '</b><p>' + (selected.thought || "Observing the world...") + '</p></div>' +
+    '<div class="stats"><div class="stat"><small>ENERGY</small><b>' + Math.round(selected.energy*100) +
+    '%</b></div><div class="stat"><small>MOOD</small><b>' + emotions.mood +
+    '</b></div><div class="stat"><small>MEMORIES</small><b>' + memories.length +
+    '</b></div></div><div><p class="eyebrow">PERSONALITY</p><div class="traits">' +
+    traits.map(([name,value])=>'<span class="trait">'+name+' '+Math.round(value*100)+'</span>').join("") +
+    '</div></div><div><p class="eyebrow">RECENT MEMORIES</p><div class="traits">' +
+    (memories.length ? memories.map(m=>'<span class="trait">'+m.detail+'</span>').join("") : '<span class="trait">Collecting first experiences...</span>') +
+    '</div></div><div><p class="eyebrow">SOCIAL CONNECTIONS</p><div class="traits">' +
+    (relationships.length ? relationships.map(([id,link])=>{const other=agents.find(a=>a.id===id);return '<span class="trait">'+(other?.definition.name||id)+' · trust '+Math.round((link.trust||0)*100)+'%</span>'}).join("") : '<span class="trait">New friendships can form.</span>') +
+    '</div></div></div>';
+}
+
+function renderEvents() {
+  $("#events").innerHTML = world.events.slice(0, 9).map(event =>
+    '<div class="event"><i></i><span><b>' + event.message.split(" ")[0] + '</b> ' +
+    event.message.substring(event.message.indexOf(" ") + 1) + '</span></div>'
+  ).join("") || '<p class="sub">The world is waking up...</p>';
+}
+
+function selectAgent(agent) {
+  if (!agent) return;
+  selected = agent;
+  renderCast();
+  renderMind();
+}
+
+function setMode(nextMode) {
+  mode = nextMode;
+  document.querySelectorAll("[data-mode]").forEach(button => button.classList.toggle("active", button.dataset.mode === mode));
+  $("#hint").textContent =
+    mode === "watch" ? "Click a character to follow their story. They make their own choices." :
+    mode === "move" ? "Click an empty place to give the selected character a temporary destination." :
+    mode === "build" ? "Choose a block, then click an empty tile to place it." :
+    "Click one of your placed blocks to remove it.";
+}
+document.querySelectorAll("[data-mode]").forEach(button => button.addEventListener("click", () => setMode(button.dataset.mode)));
+document.querySelectorAll("[data-block]").forEach(button => button.addEventListener("click", () => {
+  selectedBlock = button.dataset.block;
+  document.querySelectorAll("[data-block]").forEach(item => item.classList.toggle("active", item === button));
+}));
+
+function canvasPoint(event) {
+  const rect = canvas.getBoundingClientRect();
+  const x = (event.clientX - rect.left) / scale + cameraX - offsetX;
+  const y = (event.clientY - rect.top) / scale;
+  return {x, y};
+}
+canvas.addEventListener("click", event => {
+  const point = canvasPoint(event);
+  const clicked = agents.map(agent => ({agent, distance: Math.hypot(agent.x-point.x, agent.y-point.y)}))
+    .filter(item => item.distance < 44).sort((a,b)=>a.distance-b.distance)[0];
+  if (clicked && mode === "watch") { selectAgent(clicked.agent); return; }
+  if (mode === "move") {
+    selected.brain.issueUserCommand(point.x, world.time);
+    emit(selected.definition.name + " received a temporary direction.", "instruction");
+  } else if (mode === "build") {
+    const gx = Math.floor(point.x / 36), gy = Math.floor(point.y / 36), key = gx + "," + gy;
+    if (point.y < world.groundY - 8 && point.y > 30 && !blocks.has(key)) {
+      blocks.set(key, selectedBlock);
+      emit("You placed a " + selectedBlock + " block.", "build");
+    }
+  } else if (mode === "break") {
+    const key = Math.floor(point.x/36) + "," + Math.floor(point.y/36);
+    if (blocks.has(key)) { blocks.delete(key); emit("You removed a block.", "build"); }
+  }
+});
+
+function playScene() {
+  sceneTime = 9;
+  $("#sceneTag").innerHTML = 'STORY MOMENT <span>●</span>';
+  $("#storyBubble").hidden = false;
+  $("#storyBubble").textContent = "A mysterious light has appeared near the Star Crystal...";
+  emit("A mysterious light appeared near the Star Crystal. Everyone noticed something different.", "story");
+}
+$("#scene").addEventListener("click", playScene);
+
+$("#pause").addEventListener("click", () => {
+  paused = !paused;
+  $("#pause").textContent = paused ? "▶ Resume" : "Ⅱ Pause";
+  $("#status").textContent = paused ? "WORLD PAUSED" : "WORLD IS ALIVE";
+});
+
+function frame(timestamp) {
+  const dt = previous ? Math.min((timestamp - previous) / 1000, .05) : 0;
+  previous = timestamp;
+  if (!paused) {
+    world.update(dt);
+    for (const agent of agents) agent.update(dt, world);
+    buildClock += dt;
+    if (buildClock > 2.5) {
+      buildClock = 0;
+      for (const agent of agents) {
+        if (agent.pose === "create") {
+          const key = Math.floor(agent.x / 36) + "," + Math.floor((world.groundY - 38) / 36);
+          if (!blocks.has(key)) { blocks.set(key, "grass"); emit(agent.definition.name + " started building a little platform.", "build"); }
+        }
+      }
+    }
+    if (sceneTime > 0) {
+      sceneTime -= dt;
+      if (sceneTime <= 0) { $("#storyBubble").hidden = true; $("#sceneTag").innerHTML = 'FREE PLAY <span>●</span>'; }
+    }
+    uiClock += dt;
+    if (uiClock > .35) { renderCast(); renderMind(); renderEvents(); uiClock = 0; }
+  }
+  render();
+  $("#worldClock").textContent = "WORLD TIME · " + Math.floor(world.time / 60) + "m " + Math.floor(world.time % 60) + "s";
+  requestAnimationFrame(frame);
+}
+
+emit("The world awakened. Seven independent minds are online.");
+renderCast();
+renderMind();
+renderEvents();
+requestAnimationFrame(frame);
