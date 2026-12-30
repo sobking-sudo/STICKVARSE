@@ -1,217 +1,52 @@
-import { MinecraftWorldView } from "./minecraft/MinecraftWorldView.js";
-import "./ui/Desktop.js";
-import { CHARACTERS } from "./data/characters.js";
-import { World } from "./core/World.js";
-import { StickFigure } from "./entities/StickFigure.js";
-import { Renderer } from "./render/Renderer.js";
-import { Controls } from "./input/Controls.js";
-import { DesktopCharacters } from "./ui/DesktopCharacters.js";
-
-const canvas = document.querySelector("#stage");
-const listElement = document.querySelector("#agentList");
-const mindElement = document.querySelector("#mindContent");
-const logElement = document.querySelector("#eventLog");
-const selectedName = document.querySelector("#selectedName");
-const pauseButton = document.querySelector("#pauseButton");
-const simStatus = document.querySelector("#simStatus");
-
-const world = new World();
-const agents = CHARACTERS.map((definition, index) =>
-  new StickFigure(definition, index, world)
-);
-world.agents = agents;
-
-const renderer = new Renderer(canvas, world);
-const desktopCharacters = new DesktopCharacters(document.querySelector("#desktop"));
-const minecraftView = new MinecraftWorldView(document.querySelector("#minecraftRoot"), agents, world);
-
-let selected = agents[0];
-let paused = false;
-let previousTime = 0;
-let uiTimer = 0;
-
-function selectAgent(agent) {
-  selected = agent;
-  renderRoster();
-  renderMind();
+const $=s=>document.querySelector(s);
+const canvas=$("#world"),ctx=canvas.getContext("2d");
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const mix=(a,b,t)=>a+(b-a)*t;
+const cast=[
+{id:"tco",name:"Second Coming",color:"#f5a64b",role:"Curious creator",traits:["curious","brave","inventive"],personality:"Always looking for something new. Often starts adventures and brings the group together.",x:210},
+{id:"blue",name:"Blue",color:"#59a9f5",role:"Explorer",traits:["curious","kind","patient"],personality:"Loves exploring, farming, and helping friends.",x:390},
+{id:"green",name:"Green",color:"#55d49b",role:"Artist",traits:["creative","playful","social"],personality:"Turns almost anything into music, art, or a performance.",x:570},
+{id:"yellow",name:"Yellow",color:"#f0c75e",role:"Inventor",traits:["inventive","logical","focused"],personality:"Studies mechanisms and builds clever solutions.",x:750},
+{id:"red",name:"Red",color:"#f05b68",role:"Hot-headed rival",traits:["bold","competitive","loyal"],personality:"Acts first, thinks later, but never abandons a friend.",x:930},
+{id:"purple",name:"Purple",color:"#ad8af4",role:"Wildcard",traits:["independent","mischievous","curious"],personality:"Enjoys surprises and finding unusual paths.",x:1110},
+{id:"orange",name:"King Orange",color:"#ff9a54",role:"Strategist",traits:["protective","determined","clever"],personality:"Plans carefully and protects the group.",x:1290}
+].map((d,i)=>({...d,y:0,vx:0,vy:0,face:i%2? -1:1,energy:.78+(i%3)*.07,mood:"curious",thought:"Taking in the world...",goal:"observe",timer:1+i*.31,phase:i*.7,action:"idle",target:null,builds:0,memories:[],selected:false,gesture:0}));
+const world={w:1700,ground:0,time:0,blocks:new Map(),events:[],scene:null};
+let W=1,H=1,dpr=1,camera=0,selected=cast[0],paused=false,mode="watch",blockType="grass",last=0,sceneTimer=0;
+const blockColors={grass:["#77b94d","#3f7d3b","#93633f"],wood:["#c28b54","#80502f","#543820"],stone:["#a8b4c1","#737f8c","#4d5966"],gold:["#f2d36a","#bd8d2e","#80601f"]};
+function emit(msg,who){world.events.unshift({msg,who:who||"WORLD",time:world.time});world.events=world.events.slice(0,18);renderEvents();}
+function resize(){const r=canvas.getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
+new ResizeObserver(resize).observe(canvas);resize();
+function pickGoal(a){const choices=a.id==="red"?["challenge","explore","social","rest"]:a.id==="green"?["perform","social","build","explore"]:a.id==="yellow"?["build","investigate","explore","rest"]:a.id==="blue"?["explore","social","build","rest"]:a.id==="orange"?["guard","build","social","investigate"]:a.id==="purple"?["explore","mischief","perform","social"]:["explore","social","build","perform"];let weights=choices.map(g=>g==="rest"?(1-a.energy)*2:g==="social"?.5+Math.random()*.9:g==="build"?.3+Math.random()*.9:g==="challenge"?(a.id==="red"?1.5:.25):.4+Math.random());return choices[weights.indexOf(Math.max(...weights))]}
+function think(a){a.goal=pickGoal(a);a.timer=2.8+Math.random()*5;a.target=clamp(a.x+(Math.random()-.5)*650,70,world.w-70);a.thought=({explore:"I wonder what's beyond that hill.",social:"I should see what my friends are doing.",build:"I have an idea for a little project.",challenge:"A friendly challenge? Let's go!",perform:"I feel like showing off a new move.",rest:"A short break sounds good.",guard:"I'll keep an eye on everyone.",investigate:"What is that strange thing?",mischief:"I have a funny idea..."})[a.goal];a.mood=a.goal==="challenge"?"excited":a.goal==="rest"?"calm":a.goal==="social"?"happy":"curious";if(Math.random()<.42)emit(a.name+" decided to "+a.goal+".",a.name)}
+function update(a,dt){a.phase+=dt*(a.action==="run"?10:6);a.timer-=dt;if(a.timer<=0){think(a)}
+if(a.goal==="rest"){a.vx=mix(a.vx,0,dt*3);a.energy=clamp(a.energy+dt*.11,0,1)}
+else if(a.goal==="social"){const friend=cast.filter(b=>b!==a).sort((x,y)=>Math.abs(x.x-a.x)-Math.abs(y.x-a.x))[0];if(friend){a.target=friend.x+(a.x<friend.x?-44:44);if(Math.abs(friend.x-a.x)<85){a.vx=mix(a.vx,0,dt*5);a.action="wave";a.gesture=Math.sin(a.phase*2);a.energy=clamp(a.energy+dt*.025,0,1)}else a.vx=mix(a.vx,Math.sign(a.target-a.x)*85,dt*2.7)}}
+else if(a.goal==="challenge"){const rival=cast.find(b=>b.id==="blue")||cast[0];a.target=rival.x+(a.x<rival.x?-65:65);a.vx=mix(a.vx,Math.sign(a.target-a.x)*115,dt*2.8);if(Math.abs(a.x-rival.x)<90){a.action="duel";a.vx=mix(a.vx,0,dt*5);if(Math.random()<dt*.18)emit(a.name+" and "+rival.name+" started a playful sparring match.",a.name)}}
+else{a.vx=mix(a.vx,Math.sign((a.target??a.x)-a.x)*(a.goal==="explore"?95:68),dt*2.4);if(Math.abs((a.target??a.x)-a.x)<22){a.vx=mix(a.vx,0,dt*5);if(a.goal==="build"&&Math.random()<dt*.6){const gx=Math.round(a.x/42)*42,gy=world.ground-30;const key=Math.round(gx/42)+","+Math.round(gy/42);if(!world.blocks.has(key)){world.blocks.set(key,"grass");a.builds++;emit(a.name+" built a block platform.",a.name)}}}}
+if(a.goal==="perform"){a.action="dance";a.vx=mix(a.vx,0,dt*4)}else if(a.goal==="mischief"){a.action="sneak"}else if(a.goal!=="challenge"&&a.goal!=="social")a.action=Math.abs(a.vx)>20?"run":"idle";
+if(Math.abs(a.vx)>15)a.face=Math.sign(a.vx);a.x=clamp(a.x+a.vx*dt,55,world.w-55);a.y=H*.75; a.energy=clamp(a.energy-dt*(Math.abs(a.vx)>20?.006:.002),.08,1);
+if(a.id==="tco"&&Math.random()<dt*.025&&world.events.length) a.memories.unshift("A moment from the shared adventure.");a.memories=a.memories.slice(0,4);
 }
-
-function renderRoster() {
-  listElement.innerHTML = agents.map(agent =>
-    '<button class="agent-card' + (agent === selected ? " selected" : "") +
-    '" data-agent="' + agent.id + '">' +
-    '<span class="agent-swatch" style="--swatch:' + agent.definition.color + '"></span>' +
-    '<span class="agent-card-copy"><span class="agent-card-name">' +
-    agent.definition.name + '</span><span class="agent-card-role">' +
-    agent.definition.role + '</span></span><span class="agent-energy">' +
-    Math.round(agent.energy * 100) + '%</span></button>'
-  ).join("");
-
-  listElement.querySelectorAll("[data-agent]").forEach(button => {
-    button.addEventListener("click", () => {
-      const agent = agents.find(item => item.id === button.dataset.agent);
-      if (agent) controls.setSelected(agent);
-    });
-  });
-}
-
-function meter(label, value) {
-  const amount = Math.round(value * 100);
-  return '<div class="meter-row"><span>' + label +
-    '</span><div class="meter-track"><div class="meter-fill" style="width:' +
-    amount + '%"></div></div><span class="meter-value">' + amount + '</span></div>';
-}
-
-function renderMind() {
-  if (!selected) return;
-  const brain = selected.brain;
-  const state = brain.cognitiveState;
-  const goal = state.goal;
-  const desktopMind = selected.desktopMind?.summary;
-
-  selectedName.textContent = selected.definition.name + "'s mind";
-
-  const traits = Object.entries(selected.definition.traits)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5)
-    .map(([key, value]) =>
-      '<span class="trait-chip">' + key + ' ' + Math.round(value * 100) + '</span>'
-    ).join("");
-
-  const memories = state.memories.length
-    ? state.memories.map(entry =>
-        '<div class="memory-item">' + entry.detail + '</div>'
-      ).join("")
-    : '<div class="empty-state">No memories yet. This mind is just beginning to experience the world.</div>';
-
-  const relationships = state.relationships.length
-    ? state.relationships.map(([id, link]) => {
-        const other = agents.find(agent => agent.id === id);
-        return '<div class="memory-item">' + (other ? other.definition.name : id) +
-          ' · familiarity ' + Math.round(link.familiarity * 100) +
-          '% · trust ' + Math.round(link.trust * 100) + '%</div>';
-      }).join("")
-    : '<div class="empty-state">Relationships will form through encounters.</div>';
-
-  const learning = state.learning.length
-    ? state.learning.map(([type, value]) =>
-        '<span class="trait-chip">' + type + ' ' +
-        (value >= 0 ? "+" : "") + value.toFixed(2) + '</span>'
-      ).join("")
-    : '<div class="empty-state">The learning system is collecting its first outcomes.</div>';
-
-  const understanding = selected.brain.lastUnderstanding;
-  const noticed = understanding?.noticed?.[0] || selected.brain.worldModel?.lastNoticed;
-  const understandingPanel = '<div class="desktop-mind-panel"><div class="section-label">WORLD UNDERSTANDING</div>' +
-    (noticed ? '<div class="memory-item"><strong>' + noticed.kind.toUpperCase() + '</strong> · ' + noticed.meaning +
-      '<br><span class="muted">Observed: ' + noticed.actorName + ' · confidence ' + Math.round((noticed.confidence||0)*100) + '%</span></div>'
-      : '<div class="empty-state">I am watching for meaningful events and learning what causes them.</div>') +
-    (understanding?.predictions?.length ? understanding.predictions.slice(0,2).map(item =>
-      '<div class="memory-item">PREDICTION · ' + item.text + '</div>').join("") : "") +
-    '</div>';
-
-  const perception=state.perception;
-  const senses=perception?.sensorySummary;
-  const perceptionPanel='<div class="desktop-mind-panel"><div class="section-label">SENSORY PERCEPTION · AWARENESS '+Math.round((perception?.awareness||0)*100)+'%</div>'+
-    (senses?'<div class="memory-item">VISIBLE CHARACTERS · '+senses.visibleCharacters+' / '+senses.nearbyCharacters+
-      '<br>VISIBLE LANDMARKS · '+senses.visibleLandmarks+
-      '<br>AUDIBLE EVENTS · '+senses.audibleEvents+
-      '<br>APPROACHING · '+senses.approachingCharacters+
-      '<br>ATTENTION · '+senses.focusKind+(senses.focusId?' · '+senses.focusId:'')+'</div>'
-      :'<div class="empty-state">Building a sensory picture of the world.</div>')+
-    '</div>';
-
-  const desktopMemories = desktopMind?.memories?.length
-    ? desktopMind.memories.slice(-3).map(item =>
-        '<div class="memory-item">' + item.detail + '</div>'
-      ).join("")
-    : '<div class="empty-state">The desktop mind is observing the Windows environment.</div>';
-
-  const creativePanel = '<div class="desktop-mind-panel">' +
-    '<div class="section-label">DESKTOP CREATIVE MIND · ' +
-    (desktopMind ? desktopMind.goal.toUpperCase() : "INITIALIZING") + '</div>' +
-    '<div class="desktop-creative-line">' +
-    (desktopMind?.creativeMode ? "CREATIVE MODE · DESKTOP BUILDING" : "LOOKING FOR THE MINECRAFT ICON") +
-    (desktopMind ? " · BUILT: " + desktopMind.buildsCompleted +
-      " · REMODELED: " + desktopMind.demolitionsCompleted +
-      " · MOUSE MEETS: " + desktopMind.mouseInteractions : "") +
-    '</div>' +
-    (desktopMind ? '<div class="desktop-creative-line">BRAIN · ' + desktopMind.mood + ' · CHOSE: ' + desktopMind.decision + '</div><div class="desktop-creative-line">WHY: ' + desktopMind.reason + '</div>' : "") +
-    '<div class="memory-list">' + desktopMemories + '</div></div>';
-
-  mindElement.innerHTML =
-    '<div class="mind-summary"><strong>' +
-    (goal ? goal.title : "Choosing a goal") + '</strong><p>' +
-    (selected.thought || "I am observing the world.") +
-    '</p></div><div><div class="section-label">EMOTIONAL STATE · ' +
-    state.mood.toUpperCase() + '</div><div class="meter-group">' +
-    meter("Curiosity", state.emotions.curiosity) +
-    meter("Joy", state.emotions.joy) +
-    meter("Belonging", state.emotions.belonging) +
-    meter("Confidence", state.emotions.confidence) +
-    meter("Calm", state.emotions.calm) +
-    meter("Surprise", state.emotions.surprise||0) +
-    meter("Fear / alertness", state.emotions.fear||0) +
-    meter("Affection", state.emotions.affection||0) +
-    meter("Frustration", state.emotions.frustration) +
-    meter("Energy", selected.energy) +
-    '</div></div><div><div class="section-label">DOMINANT PERSONALITY TRAITS</div>' +
-    '<div class="trait-chips">' + traits +
-    '</div></div><div><div class="section-label">EPISODIC MEMORY</div>' +
-    '<div class="memory-list">' + memories +
-    '</div></div><div><div class="section-label">SOCIAL KNOWLEDGE</div>' +
-    '<div class="memory-list">' + relationships +
-    '</div></div><div><div class="section-label">LEARNED PREFERENCES</div>' +
-    '<div class="trait-chips">' + learning +
-    '</div></div>' + perceptionPanel + understandingPanel + creativePanel;
-}
-
-function renderLog() {
-  logElement.innerHTML = world.events.slice(0, 12).map(event => {
-    const minutes = Math.floor(event.time / 60);
-    const seconds = Math.floor(event.time % 60).toString().padStart(2, "0");
-    return '<div class="event-item"><i class="event-dot"></i><span><strong>' +
-      minutes + ':' + seconds + '</strong> ' + event.message + '</span></div>';
-  }).join("") ||
-    '<div class="empty-state">The world is quiet. Events will appear as characters make decisions.</div>';
-}
-
-function renderUI() {
-  renderRoster();
-  renderMind();
-  renderLog();
-}
-
-const controls = new Controls(canvas, world, agents, renderer, selectAgent);
-
-pauseButton.addEventListener("click", () => {
-  paused = !paused;
-  pauseButton.textContent = paused ? "Resume" : "Pause";
-  simStatus.textContent = paused ? "SIMULATION PAUSED" : "SIMULATION RUNNING";
-});
-
-function frame(timestamp) {
-  const dt = previousTime
-    ? Math.min((timestamp - previousTime) / 1000, 0.05)
-    : 0;
-  previousTime = timestamp;
-
-  if (!paused) {
-    world.update(dt);
-    for (const agent of agents) agent.update(dt, world);
-    desktopCharacters.update(dt, agents, world);
-  }
-
-  renderer.render(agents, selected);
-  desktopCharacters.render(agents, selected);
-  uiTimer += dt;
-
-  if (uiTimer > 0.28) {
-    renderUI();
-    uiTimer = 0;
-  }
-  requestAnimationFrame(frame);
-}
-
-renderUI();
-requestAnimationFrame(frame);
+function drawSky(){const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#6eadd1");g.addColorStop(.58,"#a8d1d5");g.addColorStop(1,"#e7d5a5");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);const sx=W*.78,sy=H*.16;const sun=ctx.createRadialGradient(sx,sy,4,sx,sy,95);sun.addColorStop(0,"#fff4c4");sun.addColorStop(1,"#fff4c400");ctx.fillStyle=sun;ctx.fillRect(sx-100,sy-100,200,200);for(let i=0;i<5;i++){const x=((i*270-world.time*7)%(W+260)+W+260)%(W+260)-100;ctx.fillStyle="#ffffff55";ctx.beginPath();ctx.ellipse(x,65+(i%3)*42,40,9,0,0,Math.PI*2);ctx.ellipse(x+27,62+(i%3)*42,28,12,0,0,Math.PI*2);ctx.fill()}}
+function drawWorld(){drawSky();ctx.save();ctx.translate(-camera,0);const ground=H*.79;ctx.fillStyle="#5c8e55";ctx.beginPath();ctx.moveTo(0,ground-38);for(let x=0;x<=world.w;x+=60)ctx.lineTo(x,ground-30-Math.sin(x*.006)*25-Math.cos(x*.014)*12);ctx.lineTo(world.w,H);ctx.lineTo(0,H);ctx.fill();ctx.fillStyle="#4a733f";ctx.fillRect(0,ground,world.w,H-ground);ctx.strokeStyle="#b7d98a";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,ground);ctx.lineTo(world.w,ground);ctx.stroke();
+for(let x=80;x<world.w;x+=230){const y=ground-38-Math.sin(x*.006)*25-Math.cos(x*.014)*12;ctx.fillStyle="#765239";ctx.fillRect(x-7,y-68,14,70);ctx.fillStyle="#367b4b";ctx.beginPath();ctx.arc(x,y-82,29,0,7);ctx.arc(x-20,y-66,22,0,7);ctx.arc(x+19,y-65,22,0,7);ctx.fill();ctx.fillStyle="#80b95e";ctx.beginPath();ctx.arc(x-10,y-89,10,0,7);ctx.fill()}
+for(const [key,type] of world.blocks){const [gx,gy]=key.split(",").map(Number),x=gx*42,y=gy*42;const co=blockColors[type];ctx.fillStyle=co[0];ctx.fillRect(x,y,40,40);ctx.fillStyle=co[1];ctx.fillRect(x,y+30,40,10);ctx.fillStyle=co[2];ctx.fillRect(x,y+35,40,5);ctx.strokeStyle="#1d2c2b55";ctx.strokeRect(x,y,40,40)}
+ctx.restore()}
+function limb(x1,y1,x2,y2,color,width=4){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+function drawAgent(a){const x=a.x-camera,ground=H*.79-1,walk=Math.sin(a.phase),bob=a.action==="dance"?Math.abs(Math.sin(a.phase*2))*7:Math.abs(walk)*3*(Math.abs(a.vx)>15?1:0),y=ground-bob,dir=a.face||1,c=a.color,sel=a===selected;ctx.save();ctx.translate(x,y);ctx.scale(dir,1);
+ctx.fillStyle="#17202a33";ctx.beginPath();ctx.ellipse(0,2,20,5,0,0,7);ctx.fill();if(sel){ctx.strokeStyle="#d8fff1";ctx.lineWidth=1.5;ctx.setLineDash([4,5]);ctx.beginPath();ctx.ellipse(0,-39,31,62,0,0,7);ctx.stroke();ctx.setLineDash([])}
+const head=-87+(a.action==="dance"?Math.sin(a.phase*2)*2:0);ctx.strokeStyle=c;ctx.lineWidth=4.8;ctx.lineCap="round";ctx.beginPath();ctx.arc(0,head,12,0,7);ctx.stroke();ctx.fillStyle="#17202a";ctx.beginPath();ctx.arc(4,head-1,1.4,0,7);ctx.arc(-4,head-1,1.4,0,7);ctx.fill();
+limb(0,head+13,0,-37,c,4.8);const swing=Math.sin(a.phase)*14*(Math.abs(a.vx)>15?1:0);let armL=-12-swing*.55,armR=-12+swing*.55;if(a.action==="wave")armR=-78+a.gesture*8;if(a.action==="duel"){armL=-68+Math.sin(a.phase*2)*12;armR=-68-Math.sin(a.phase*2)*12}if(a.action==="dance"){armL=-70+Math.sin(a.phase*2)*10;armR=-70-Math.sin(a.phase*2)*10}limb(0,-68,armL,-43,c,4.2);limb(0,-68,armR,-43,c,4.2);limb(0,-37,-9-swing*.35,-10,c,4.5);limb(0,-37,9+swing*.35,-10,c,4.5);ctx.restore();ctx.textAlign="center";ctx.font=sel?"bold 11px system-ui":"10px system-ui";ctx.fillStyle="#102033";ctx.fillText(a.name,x,ground-116);if(sel){ctx.font="9px system-ui";ctx.fillStyle="#f2fff9";ctx.fillText(a.mood.toUpperCase(),x,ground-129)}}
+function render(){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);const center=cast.reduce((s,a)=>s+a.x,0)/cast.length;camera=mix(camera,clamp(center-W*.48,0,world.w-W),.035);drawWorld();for(const a of cast)drawAgent(a);if(mode==="build"||mode==="break"){ctx.fillStyle="#ffffffbb";ctx.font="10px system-ui";ctx.fillText(mode==="build"?"BUILD MODE · CLICK AN EMPTY SPOT":"BREAK MODE · CLICK A BLOCK",14,22)}}
+function renderCast(){const root=$("#castList");root.className="cast-list";root.innerHTML=cast.map(a=>'<button class="agent '+(a===selected?'selected':'')+'" data-id="'+a.id+'"><i class="swatch" style="--c:'+a.color+'"></i><span class="agent-copy"><b>'+a.name+'</b><small>'+a.role+'</small></span><span class="agent-state">'+Math.round(a.energy*100)+'%</span></button>').join("");root.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>select(cast.find(a=>a.id===b.dataset.id)))}
+function select(a){selected=a;renderCast();renderMind()}
+function renderMind(){const a=selected;$("#mindName").textContent=a.name;$("#mindBody").innerHTML='<div class="mind-grid"><div class="thought"><b>'+a.thought+'</b><p>'+a.personality+'</p></div><div class="stats"><div class="stat"><small>ENERGY</small><b>'+Math.round(a.energy*100)+'%</b></div><div class="stat"><small>BUILT</small><b>'+a.builds+'</b></div><div class="stat"><small>MOOD</small><b>'+a.mood+'</b></div></div><div><p class="eyebrow">PERSONALITY</p><div class="traits">'+a.traits.map(t=>'<span class="trait">'+t+'</span>').join("")+'</div></div><div><p class="eyebrow">RECENT MEMORIES</p><div class="traits">'+(a.memories.length?a.memories.map(m=>'<span class="trait">'+m+'</span>').join(""):'<span class="trait">Making new memories...</span>')+'</div></div></div>'}
+function renderEvents(){$("#events").className="event-list";$("#events").innerHTML=world.events.slice(0,9).map(e=>'<div class="event"><i></i><span><b>'+e.who+'</b> '+e.msg+'</span></div>').join("")||'<p class="sub">The world is waking up...</p>'}
+function setMode(m){mode=m;document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("active",b.dataset.mode===m));$("#hint").textContent=m==="watch"?"Click a character to follow their story. They make their own choices.":m==="move"?"Click the ground to give the selected character a temporary destination.":m==="build"?"Click an empty tile to place the selected block. Nothing changes until you click.":"Click a placed block to remove it."}
+document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));document.querySelectorAll("[data-block]").forEach(b=>b.onclick=()=>{blockType=b.dataset.block;document.querySelectorAll("[data-block]").forEach(x=>x.classList.toggle("active",x===b))});
+canvas.addEventListener("click",e=>{const r=canvas.getBoundingClientRect(),sx=e.clientX-r.left+camera,sy=e.clientY-r.top,ground=H*.79;const hit=[...cast].reverse().find(a=>Math.abs(a.x-sx)<24&&sy>ground-112&&sy<ground+6);if(hit){select(hit);return}if(mode==="move"){selected.target=clamp(sx,55,world.w-55);selected.goal="guided";selected.thought="I'll check out the place you pointed to, then choose my next adventure.";selected.timer=5;emit(selected.name+" followed a temporary direction.",selected.name)}else if(mode==="build"){const gx=Math.floor(sx/42),gy=Math.floor(sy/42);if(sy<ground-6&&sy>20){const k=gx+","+gy;if(!world.blocks.has(k)){world.blocks.set(k,blockType);emit("Placed a "+blockType+" block.", "YOU")}}}else if(mode==="break"){const gx=Math.floor(sx/42),gy=Math.floor(sy/42),k=gx+","+gy;if(world.blocks.has(k)){world.blocks.delete(k);emit("Removed a block.","YOU")}}});
+function startScene(){world.scene="team";sceneTimer=10;$("#sceneTag").innerHTML='STORY SCENE <span>●</span>';$("#storyBubble").hidden=false;$("#storyBubble").textContent="A strange crystal has appeared beyond the trees...";cast[0].goal="explore";cast[0].target=1480;cast[0].timer=8;cast[1].goal="social";cast[1].timer=8;cast[2].goal="perform";cast[2].timer=5;cast[3].goal="build";cast[3].timer=7;cast[4].goal="challenge";cast[4].timer=6;cast[5].goal="mischief";cast[5].timer=5;cast[6].goal="guard";cast[6].timer=8;emit("A new adventure began near the crystal.","STORY");}
+$("#scene").onclick=startScene;$("#pause").onclick=()=>{paused=!paused;$("#pause").textContent=paused?"▶ Resume":"Ⅱ Pause";$("#status").textContent=paused?"WORLD PAUSED":"WORLD IS ALIVE"};
+function frame(ts){const dt=Math.min((ts-last)/1000||0,.04);last=ts;if(!paused){world.time+=dt;for(const a of cast){if(a.goal==="guided"&&a.target!=null){a.vx=mix(a.vx,Math.sign(a.target-a.x)*100,dt*3);if(Math.abs(a.target-a.x)<20){a.vx=mix(a.vx,0,dt*4);a.goal="observe";a.timer=1}}else update(a,dt)}if(world.scene){sceneTimer-=dt;if(sceneTimer<=0){world.scene=null;$("#sceneTag").innerHTML='FREE PLAY <span>●</span>';$("#storyBubble").hidden=true;emit("The scene ended. Everyone is free to choose what happens next.","STORY")}}}render();if(Math.floor(world.time*2)!==Math.floor((world.time-dt)*2)){renderCast();renderMind()}$("#worldClock").textContent="DAY 01 · "+String(8+Math.floor(world.time/60)%12).padStart(2,"0")+":"+String(Math.floor(world.time*2)%120/2*60%60).padStart(2,"0");requestAnimationFrame(frame)}
+for(const a of cast)think(a);emit("The world awakened. Seven independent minds are online.","WORLD");renderCast();renderMind();requestAnimationFrame(frame);
