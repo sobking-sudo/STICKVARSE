@@ -10,6 +10,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 const world = new World();
 const agents = CHARACTERS.map((definition, index) => new StickFigure(definition, index, world));
+agents.forEach((agent, index) => { agent.x = 220 + index * 255; agent.y = world.groundY; agent.facing = index % 2 ? -1 : 1; });
 world.agents = agents;
 let selected = agents[0];
 let paused = false;
